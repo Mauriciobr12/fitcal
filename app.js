@@ -38,7 +38,7 @@ const save = (key) => db.set(key, S[key]);
 async function load() {
   const all = await db.all();
   S.profile = all.profile || null;
-  S.settings = { model: AI.DEFAULT_MODEL, ...(all.settings || {}) };
+  S.settings = { ...(all.settings || {}) };
   S.weights = all.weights || [];
   S.measures = all.measures || [];
   S.products = all.products || {};
@@ -210,6 +210,11 @@ function openAdd() {
   `);
 }
 
+/* ---------- IA: estado en vivo ---------- */
+const hasAI = () => Object.values(AI.PROVIDERS).some((p) => (S.settings[p.keyField] || '').trim());
+const aiStatus = () => `<p class="small muted" id="ai-status" style="min-height:18px;margin-top:6px"></p>`;
+const onTry = (label) => { const el = $('#ai-status'); if (el) el.textContent = 'Usando ' + label + '…'; };
+
 /* ---------- fotos ---------- */
 function pickFile({ capture = true } = {}) {
   return new Promise((resolve) => {
@@ -256,9 +261,9 @@ async function photoFlow(fromLibrary) {
   let im;
   try { im = await prepImage(file); } catch (e) { return toast(e.message, true); }
   openSheet(`<div class="analyzing"><div class="shimmer"><img src="${im.preview}" alt=""></div>
-    <div class="spinner"></div><h2>Analizando tu comida…</h2><p class="lead">Identificando ingredientes y porciones</p></div>`);
+    <div class="spinner"></div><h2>Analizando tu comida…</h2><p class="lead">Identificando ingredientes y porciones</p>${aiStatus()}</div>`);
   try {
-    const r = await AI.analyzePhoto(S.settings, im.base64);
+    const r = await AI.analyzePhoto(S.settings, im.base64, '', onTry);
     if (!r.items.length) { closeSheet(); return toast('No encontré comida en la foto. Prueba con otra.', true); }
     openEditor(draftFromAI(r, { thumb: im.thumb, preview: im.preview, source: 'foto' }));
   } catch (e) { closeSheet(); toast(e.message, true); }
@@ -266,7 +271,7 @@ async function photoFlow(fromLibrary) {
 
 function draftFromAI(r, extra = {}) {
   return {
-    name: r.name, meal: C.mealForTime(), portion: 1, confidence: r.confidence, note: r.note,
+    name: r.name, meal: C.mealForTime(), portion: 1, confidence: r.confidence, note: [r.note, AI.lastUsed && `vía ${AI.lastUsed}`].filter(Boolean).join(' · '),
     items: r.items.map((it) => ({ ...it, base: { grams: it.grams, kcal: it.kcal, p: it.p, c: it.c, f: it.f } })),
     ...extra,
   };
@@ -344,9 +349,9 @@ async function showSwaps() {
   const food = { name: draft.name, ...t };
   const p = C.plan(S);
   const back = clone(draft);
-  openSheet(`<h2>Alternativas</h2><p class="lead">Para “${esc(draft.name)}”</p><div class="spinner"></div><p class="muted" style="text-align:center">Buscando opciones…</p>`, {});
+  openSheet(`<h2>Alternativas</h2><p class="lead">Para “${esc(draft.name)}”</p><div class="spinner"></div><p class="muted" style="text-align:center">Buscando opciones…</p><div style="text-align:center">${aiStatus()}</div>`, {});
   try {
-    const alts = await AI.swaps(S.settings, food, p.mode);
+    const alts = await AI.swaps(S.settings, food, p.mode, onTry);
     window.__alts = alts;
     openSheet(`<h2>Alternativas</h2><p class="lead">En lugar de “${esc(back.name)}” (${fmt(t.kcal)} kcal)</p>
       ${alts.map((a, i) => {
@@ -372,8 +377,8 @@ function describeSheet() {
 async function describeGo() {
   const txt = $('#desc').value.trim();
   if (!txt) return toast('Escribe qué comiste', true);
-  openSheet(`<div class="analyzing"><div class="spinner"></div><h2>Calculando…</h2><p class="lead">${esc(txt)}</p></div>`);
-  try { openEditor(draftFromAI(await AI.analyzeText(S.settings, txt), { source: 'texto' })); }
+  openSheet(`<div class="analyzing"><div class="spinner"></div><h2>Calculando…</h2><p class="lead">${esc(txt)}</p>${aiStatus()}</div>`);
+  try { openEditor(draftFromAI(await AI.analyzeText(S.settings, txt, onTry), { source: 'texto' })); }
   catch (e) { closeSheet(); toast(e.message, true); }
 }
 function manualSheet() {
@@ -468,8 +473,8 @@ function notFound(code, name) {
 async function labelPhoto(code) {
   const file = await pickFile({ capture: true }); if (!file) return;
   let im; try { im = await prepImage(file); } catch (e) { return toast(e.message, true); }
-  openSheet(`<div class="analyzing"><div class="shimmer"><img src="${im.preview}" alt=""></div><div class="spinner"></div><h2>Leyendo la tabla…</h2></div>`);
-  try { productForm(code, await AI.readLabel(S.settings, im.base64)); }
+  openSheet(`<div class="analyzing"><div class="shimmer"><img src="${im.preview}" alt=""></div><div class="spinner"></div><h2>Leyendo la tabla…</h2>${aiStatus()}</div>`);
+  try { productForm(code, await AI.readLabel(S.settings, im.base64, onTry)); }
   catch (e) { notFound(code); toast(e.message, true); }
 }
 function productForm(code, pr = {}) {
@@ -796,7 +801,7 @@ function vAjustes() {
   </div>
   <div class="section-title">Conexiones</div>
   <div class="list">
-    ${li('aiSheet', I.sparkle, 'Inteligencia artificial', S.settings.apiKey ? 'Conectada' : '<span style="color:var(--danger)">Falta clave</span>')}
+    ${li('aiSheet', I.sparkle, 'Inteligencia artificial', hasAI() ? `${Object.values(AI.PROVIDERS).filter((p) => (S.settings[p.keyField] || '').trim()).length} proveedor(es)` : '<span style="color:var(--danger)">Falta clave</span>')}
     ${li('healthGuide', I.heart, 'Apple Salud y Hevy', 'Guía')}
   </div>
   <div class="section-title">Tus datos</div>
@@ -831,12 +836,13 @@ function goalSheet() {
   pick = { pace: pr.pace, targetMode: pr.targetMode || 'fijo' };
 }
 function aiSheet() {
-  openSheet(`<h2>Inteligencia artificial</h2><p class="lead">FitCal usa Gemini de Google para analizar fotos. La clave se guarda solo en este teléfono.</p>
-    <ol class="steps-guide"><li>Entra a <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--blue2)">aistudio.google.com/apikey</a> con tu cuenta de Google.</li>
-    <li>Toca <b>Create API key</b> y cópiala.</li><li>Pégala aquí abajo.</li></ol>
-    <div class="field"><label>Clave de Gemini</label><input class="input" id="ai-key" value="${esc(S.settings.apiKey || '')}" placeholder="AIza…" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-    <div class="field"><label>Modelo</label><input class="input" id="ai-model" value="${esc(S.settings.model || AI.DEFAULT_MODEL)}" autocapitalize="off" spellcheck="false">
-      <p class="note">Si un día deja de funcionar, prueba con <span class="code">${AI.FALLBACK_MODEL}</span>. En el plan gratuito Google puede usar las fotos para mejorar sus modelos.</p></div>
+  const P = AI.PROVIDERS;
+  const field = (id) => `<div class="field"><label>${P[id].name}${P[id].free ? ' · gratis' : ' · de pago'} · <a href="${P[id].url}" target="_blank" rel="noopener" style="color:var(--blue2)">obtener clave</a></label>
+    <input class="input" id="ai-${id}" value="${esc(S.settings[P[id].keyField] || '')}" placeholder="${P[id].hint}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`;
+  openSheet(`<h2>Inteligencia artificial</h2><p class="lead">Si un modelo está saturado, FitCal prueba solo el siguiente: primero 6 modelos de Gemini, luego Groq, OpenRouter y Claude. Con una sola clave ya funciona; cuantas más pongas, menos fallos. Las claves se guardan solo en este teléfono.</p>
+    ${field('gemini')}${field('groq')}${field('openrouter')}${field('claude')}
+    <div id="ai-results"></div>
+    <p class="note">Gemini, Groq y OpenRouter tienen planes gratuitos con límites; en los gratuitos el proveedor puede usar las fotos para mejorar sus modelos. Claude se paga por uso (centavos al mes para dos personas).</p>
     <div class="btns"><button class="btn blue" data-a="aiSave">Guardar y probar</button></div>`);
 }
 function resetSheet() {
@@ -973,7 +979,7 @@ const A = {
   },
   edSave: saveDraft,
   edDelete: () => { const dd = day(); dd.foods = dd.foods.filter((x) => x.id !== draft.id); saveDay(); draft = null; closeSheet(); renderView(); toast('Comida eliminada'); },
-  swaps: () => { if (!S.settings.apiKey) return toast('Agrega tu clave de Gemini en Ajustes', true); showSwaps(); },
+  swaps: () => { if (!hasAI()) return toast('Agrega una clave de IA en Ajustes', true); showSwaps(); },
   useAlt: (d) => {
     const a = window.__alts[+d.i]; const back = window.__altBack;
     openEditor({ ...back, name: a.name, confidence: null, note: a.portion, items: [{ name: a.name, grams: a.grams, kcal: a.kcal, p: a.p, c: a.c, f: a.f, base: { grams: a.grams, kcal: a.kcal, p: a.p, c: a.c, f: a.f } }], portion: 1 });
@@ -1019,12 +1025,17 @@ const A = {
     S.profile.goalWeight = g; S.profile.pace = pick.pace; S.profile.targetMode = pick.targetMode; save('profile'); closeSheet(); renderView(); toast('Objetivo actualizado');
   },
   aiSave: async (d, el) => {
-    S.settings.apiKey = $('#ai-key').value.trim(); S.settings.model = $('#ai-model').value.trim() || AI.DEFAULT_MODEL;
+    for (const [id, p] of Object.entries(AI.PROVIDERS)) S.settings[p.keyField] = $('#ai-' + id).value.trim();
+    delete S.settings.model;
     await save('settings');
-    if (!S.settings.apiKey) { closeSheet(); return renderView(); }
-    el.disabled = true; el.textContent = 'Probando…';
-    try { await AI.testKey(S.settings); closeSheet(); renderView(); toast('IA conectada'); }
-    catch (e) { el.disabled = false; el.textContent = 'Guardar y probar'; toast(e.message, true); }
+    if (!hasAI()) { closeSheet(); return renderView(); }
+    el.disabled = true; el.textContent = 'Probando cada proveedor…';
+    try {
+      const res = await AI.testProviders(S.settings);
+      $('#ai-results').innerHTML = `<div class="card" style="margin-bottom:12px">${res.map((r) => `<div class="kv"><span>${r.name}</span><b style="color:${r.ok ? 'var(--ok)' : 'var(--danger)'};font-size:13px;text-align:right;max-width:60%">${esc(r.msg)}</b></div>`).join('')}</div>`;
+      renderView();
+    } catch (e) { toast(e.message, true); }
+    el.disabled = false; el.textContent = 'Guardar y probar';
   },
   resetGo: async () => { if ($('#rs').value.trim().toUpperCase() !== 'BORRAR') return toast('Escribe BORRAR', true); await db.clear(); location.reload(); },
   obNext, obFinish,
