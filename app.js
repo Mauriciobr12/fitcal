@@ -97,7 +97,8 @@ function renderView(animate = false) {
 }
 
 /* ---------- HOY ---------- */
-function weekStrip(target) {
+function weekStrip() {
+  const ms = { ...S, _m: C.maintenance(S) };
   const sel = C.parseKey(S.date);
   const monday = C.addDays(S.date, -((sel.getDay() + 6) % 7));
   const today = C.dateKey();
@@ -106,7 +107,7 @@ function weekStrip(target) {
   for (let i = 0; i < 7; i++) {
     const k = C.addDays(monday, i);
     const t = C.dayTotals(S.days[k]);
-    const pct = t.kcal / target;
+    const pct = t.kcal / C.plan(ms, k).target;
     const col = pct > 1.08 ? '#FF5A6A' : '#2E7BFF';
     h += `<button class="wd ${k === S.date ? 'sel' : ''} ${k > today ? 'future' : ''}" data-a="pickDate" data-k="${k}">
       <span class="l">${L[i]}</span>
@@ -117,7 +118,7 @@ function weekStrip(target) {
 }
 
 function vHoy() {
-  const d = day(); const p = C.plan(S); const t = C.dayTotals(d);
+  const d = day(); const p = C.plan(S, S.date); const t = C.dayTotals(d);
   const b = C.burned(d, S.profile, p.kg);
   const left = p.target - t.kcal;
   const over = left < 0;
@@ -138,13 +139,15 @@ function vHoy() {
     <div class="brand"><span class="brand-mark">${LOGO}</span>FitCal</div>
     <button class="pill" data-a="pickDate" data-k="${C.dateKey()}">${isToday ? `Hola, ${esc(S.profile.name || '')}` : 'Volver a hoy'}</button>
   </div>
-  ${weekStrip(p.target)}
+  ${weekStrip()}
   ${showHealth ? `<button class="banner" style="width:100%;text-align:left" data-a="healthImport"><span class="icon-chip" style="background:rgba(255,255,255,.12);color:#fff">${I.heart}</span><span class="grow"><span class="t">Importar datos de Salud</span><br><span class="s">Pasos y entrenamiento de Hevy de hoy</span></span><span class="chev">${I.chev}</span></button>` : ''}
   <div class="card hero tap" data-a="tab" data-t="progreso">
     <div>
       <div class="big num">${fmt(Math.abs(left))}</div>
       <div class="lbl">${over ? 'Calorías de más' : 'Calorías restantes'}</div>
-      <div class="sub"><span><b class="num">${fmt(t.kcal)}</b> comidas</span><span><b class="num">${fmt(b.total)}</b> quemadas</span></div>
+      <div class="sub">${p.dynamic
+        ? `<span><b class="num">${fmt(p.baseTarget)}</b> base</span><span><b class="num">+${fmt(b.total)}</b> ejercicio</span><span><b class="num">−${fmt(t.kcal)}</b> comidas</span>`
+        : `<span><b class="num">${fmt(t.kcal)}</b> comidas</span><span><b class="num">${fmt(b.total)}</b> quemadas</span>`}</div>
     </div>
     <div class="ring-wrap">${ring(t.kcal / p.target, 112, 10, over ? '#FF5A6A' : 'url(#g1)')}<div class="ico">${I.flame}</div>
       <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5AA2FF"/><stop offset="1" stop-color="#2E7BFF"/></linearGradient></defs></svg></div>
@@ -652,6 +655,8 @@ function healthGuide() {
 /* ---------- PROGRESO ---------- */
 function vProgreso() {
   const p = C.plan(S);
+  const ms = { ...S, _m: p.maintenance };
+  let wkMaint = 0;
   const start = S.profile.startWeight;
   const prog = p.mode === 'mantener' ? 1 : Math.max(0, Math.min(1, (start - p.kg) / (start - p.goal || 1)));
   const m = p.maintenance;
@@ -661,10 +666,11 @@ function vProgreso() {
   const bars = [];
   for (let i = 0; i < 7; i++) {
     const k = C.addDays(monday, i); const t = C.dayTotals(S.days[k]);
-    bars.push({ k, v: t.kcal });
-    if (k <= today && t.kcal > 0) { wkLogged++; wkIntake += t.kcal; }
+    const pk = C.plan(ms, k);
+    bars.push({ k, v: t.kcal, t: pk.target });
+    if (k <= today && t.kcal > 0) { wkLogged++; wkIntake += t.kcal; wkMaint += p.dynamic ? m.rest + pk.burnedDay : m.value; }
   }
-  const realDef = m.value * wkLogged - wkIntake;
+  const realDef = wkMaint - wkIntake;
   const goalDef = p.dailyDelta * wkLogged;
   const lastM = [...S.measures].sort((a, b) => a.date.localeCompare(b.date)).pop();
   const bf = lastM ? C.bodyFat(S.profile, lastM) : null;
@@ -682,7 +688,7 @@ function vProgreso() {
 
   <div class="section-title">Tu plan</div>
   <div class="card">
-    <div class="row between"><div><div class="muted small">Objetivo diario</div><div class="big-goal num">${fmt(p.target)} <span class="muted" style="font-size:16px">kcal</span></div></div>
+    <div class="row between"><div><div class="muted small">${p.dynamic ? 'Objetivo de hoy' : 'Objetivo diario'}</div><div class="big-goal num">${fmt(p.target)} <span class="muted" style="font-size:16px">kcal</span></div>${p.dynamic ? `<div class="small muted num">${fmt(p.baseTarget)} base + ${fmt(p.burnedDay)} de ejercicio</div>` : ''}</div>
       <div class="chips" style="gap:6px;flex-direction:column;align-items:flex-end">
         <span class="small num"><i class="dot" style="background:${COL.p}"></i> P ${p.macros.p} g</span>
         <span class="small num"><i class="dot" style="background:${COL.c}"></i> C ${p.macros.c} g</span>
@@ -695,6 +701,7 @@ function vProgreso() {
     </div>
     <p class="note">${m.adaptive ? `Mantenimiento ajustado con tus datos reales (${m.loggedDays} días registrados): comparamos lo que comes con cómo cambia tu peso.`
       : `Calculado con la fórmula Mifflin-St Jeor${m.formulaSource === 'actividad' ? ' + tu actividad medida (pasos y ejercicio)' : ' y tu nivel de actividad'}. Tras 2 semanas registrando comidas y peso, se ajusta a tus datos reales.`}
+    ${p.dynamic ? `<br>Modo según actividad: tu base sin ejercicio es ${fmt(m.rest)} kcal y cada día se suma lo que quemas con pasos y entrenos.` : ''}
     ${p.floored ? '<br>Tu objetivo está limitado al mínimo saludable de calorías.' : ''}</p>
   </div>
 
@@ -702,7 +709,7 @@ function vProgreso() {
   <div class="card">
     <div class="row between"><div><div class="muted small">${modeTxt} real</div><div class="big-goal num" style="color:${p.mode === 'perder' ? (realDef >= goalDef * 0.85 ? 'var(--ok)' : 'var(--text)') : 'var(--text)'}">${fmt(Math.abs(realDef))}</div><div class="small muted">kcal en ${wkLogged} día${wkLogged === 1 ? '' : 's'} registrado${wkLogged === 1 ? '' : 's'}</div></div>
       <div style="text-align:right"><div class="muted small">Meta a la fecha</div><div class="num" style="font-size:22px;font-weight:800">${fmt(Math.abs(goalDef))}</div><div class="small muted">kcal</div></div></div>
-    ${barsChart(bars, p.target)}
+    ${barsChart(bars, p.baseTarget)}
   </div>
 
   <div class="section-title">Peso <div class="seg" style="width:170px">${[30, 90, 0].map((r) => `<button class="${S.range === r ? 'on' : ''}" data-a="range" data-r="${r}">${r ? r + 'd' : 'Todo'}</button>`).join('')}</div></div>
@@ -727,7 +734,7 @@ function barsChart(bars, target) {
   const ty = H - 20 - (target / max) * (H - 30);
   return `<svg class="chart" viewBox="0 0 ${W} ${H}">
     ${bars.map((b, i) => { const h = (b.v / max) * (H - 30); const x = i * (bw + gap);
-      return `<rect x="${x}" y="${H - 20 - Math.max(h, 3)}" width="${bw}" height="${Math.max(h, 3)}" rx="7" fill="${b.v > target * 1.08 ? '#FF5A6A' : b.v ? '#2E7BFF' : '#1C2028'}"/>
+      return `<rect x="${x}" y="${H - 20 - Math.max(h, 3)}" width="${bw}" height="${Math.max(h, 3)}" rx="7" fill="${b.v > (b.t || target) * 1.08 ? '#FF5A6A' : b.v ? '#2E7BFF' : '#1C2028'}"/>
       <text x="${x + bw / 2}" y="${H - 4}" fill="${b.k === C.dateKey() ? '#F5F7FA' : '#5B6270'}" font-size="11" font-weight="600" text-anchor="middle">${L[i]}</text>`; }).join('')}
     <line x1="0" x2="${W}" y1="${ty}" y2="${ty}" stroke="#C9D6EA" stroke-dasharray="4 4" stroke-width="1"/>
     <text x="${W}" y="${ty - 5}" fill="#8B93A1" font-size="10" text-anchor="end">${fmt(target)}</text></svg>`;
@@ -784,6 +791,7 @@ function vAjustes() {
   <div class="list">
     ${li('profileSheet', I.user, 'Perfil', `${esc(pr.name || '')} · ${pr.heightCm} cm`)}
     ${li('goalSheet', I.target, 'Objetivo y ritmo', `${fmt1(p.goal)} kg · ${C.PACES.find((x) => x.v === pr.pace)?.label || ''}`)}
+    ${li('goalSheet', I.flame, 'Objetivo diario', pr.targetMode === 'actividad' ? 'Según actividad' : 'Fijo')}
     ${li('waterCustom', I.drop, 'Meta de agua', `${fmt(C.waterGoal(S, day()))} ml`)}
   </div>
   <div class="section-title">Conexiones</div>
@@ -815,8 +823,12 @@ function goalSheet() {
   openSheet(`<h2>Objetivo</h2><p class="lead">Peso actual: <b class="num">${fmt1(C.latestWeight(S))} kg</b></p>
     <div class="field"><label>Peso objetivo</label><div class="input-unit"><input class="input num" id="gl-w" inputmode="decimal" value="${fmt1(pr.goalWeight)}"><span class="u">kg</span></div></div>
     <div class="field"><label>Ritmo para perder peso</label><div class="opts">${C.PACES.map((x) => `<button class="opt ${pr.pace === x.v ? 'on' : ''}" data-a="chipPick" data-g="pace" data-v="${x.v}"><b>${x.label}</b><span>${x.desc}</span></button>`).join('')}</div></div>
+    <div class="field"><label>Objetivo diario de calorías</label><div class="opts">
+      <button class="opt ${pr.targetMode !== 'actividad' ? 'on' : ''}" data-a="chipPick" data-g="targetMode" data-v="fijo"><b>Fijo</b><span>El mismo objetivo todos los días. Tu actividad promedio ya está incluida en el mantenimiento.</span></button>
+      <button class="opt ${pr.targetMode === 'actividad' ? 'on' : ''}" data-a="chipPick" data-g="targetMode" data-v="actividad"><b>Según actividad del día</b><span>Base sin ejercicio + lo que quemas ese día con pasos y entrenos. Más calorías los días activos.</span></button>
+    </div><p class="note">En los dos modos el mantenimiento se sigue ajustando con tus datos reales y el déficit semanal es el mismo.</p></div>
     <div class="btns"><button class="btn blue" data-a="goalSave">Guardar</button></div>`);
-  pick = { pace: pr.pace };
+  pick = { pace: pr.pace, targetMode: pr.targetMode || 'fijo' };
 }
 function aiSheet() {
   openSheet(`<h2>Inteligencia artificial</h2><p class="lead">FitCal usa Gemini de Google para analizar fotos. La clave se guarda solo en este teléfono.</p>
@@ -1004,7 +1016,7 @@ const A = {
   },
   goalSave: () => {
     const g = numIn($('#gl-w').value); if (!g || g < 30) return toast('Revisa el peso objetivo', true);
-    S.profile.goalWeight = g; S.profile.pace = pick.pace; save('profile'); closeSheet(); renderView(); toast('Objetivo actualizado');
+    S.profile.goalWeight = g; S.profile.pace = pick.pace; S.profile.targetMode = pick.targetMode; save('profile'); closeSheet(); renderView(); toast('Objetivo actualizado');
   },
   aiSave: async (d, el) => {
     S.settings.apiKey = $('#ai-key').value.trim(); S.settings.model = $('#ai-model').value.trim() || AI.DEFAULT_MODEL;

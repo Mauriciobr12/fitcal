@@ -116,12 +116,12 @@ export function maintenance(state) {
 
   // 2) Adaptativo: lo que comes frente a cómo cambia tu peso (últimos 28 días)
   const trend = weightTrend(state.weights);
-  let loggedDays = 0, intake = 0, first = null;
+  let loggedDays = 0, intake = 0, first = null, burnedLogged = 0;
   for (let i = 28; i >= 1; i--) {
     const k = addDays(today, -i);
     const d = state.days[k];
     const t = dayTotals(d);
-    if (d && d.foods && d.foods.length && t.kcal > 600) { loggedDays++; intake += t.kcal; if (!first) first = k; }
+    if (d && d.foods && d.foods.length && t.kcal > 600) { loggedDays++; intake += t.kcal; burnedLogged += burned(d, profile, kg).total; if (!first) first = k; }
   }
   let adaptive = null, weight = 0;
   if (loggedDays >= 10 && first && trend.length >= 3) {
@@ -135,13 +135,22 @@ export function maintenance(state) {
     }
   }
   const value = adaptive != null ? adaptive * weight + formula * (1 - weight) : formula;
-  return { value: r0(value), bmr: r0(B), formula: r0(formula), formulaSource, adaptive: adaptive && r0(adaptive), adaptiveWeight: weight, loggedDays };
+  // Mantenimiento "sin ejercicio" (para el objetivo según actividad del día): al gasto real se le quita
+  // lo que en promedio quemaste con pasos y entrenos, y luego cada día se suma lo quemado ese día.
+  const restFormula = B * 1.2;
+  let rest = restFormula;
+  if (adaptive != null) {
+    const adaptiveRest = Math.max(adaptive - burnedLogged / loggedDays, B * 1.1);
+    rest = adaptiveRest * weight + restFormula * (1 - weight);
+  }
+  return { value: r0(value), rest: r0(rest), bmr: r0(B), formula: r0(formula), formulaSource, adaptive: adaptive && r0(adaptive), adaptiveWeight: weight, loggedDays };
 }
 
-export function plan(state) {
+export function plan(state, dayK = dateKey()) {
   const { profile } = state;
   const kg = latestWeight(state);
-  const m = maintenance(state);
+  const m = state._m || maintenance(state);
+  const dynamic = profile.targetMode === 'actividad';
   const goal = profile.goalWeight || kg;
   const diff = kg - goal;
   let mode = 'mantener', daily = 0, weeklyKg = 0;
@@ -155,11 +164,21 @@ export function plan(state) {
     weeklyKg = 0.25 / 100 * kg;
     daily = -Math.min((weeklyKg * KCAL_PER_KG) / 7, 400);
   }
-  let target = m.value - daily;
   const floor = profile.sex === 'm' ? 1500 : 1200;
   let floored = false;
-  if (target < floor) { target = floor; floored = true; daily = m.value - target; weeklyKg = Math.max(0, (daily * 7) / KCAL_PER_KG); }
+  const burnedDay = dynamic ? burned(state.days[dayK], profile, kg).total : 0;
+  let target, baseTarget;
+  if (!dynamic) {
+    target = m.value - daily;
+    if (target < floor) { target = floor; floored = true; daily = m.value - target; weeklyKg = Math.max(0, (daily * 7) / KCAL_PER_KG); }
+    baseTarget = target;
+  } else {
+    baseTarget = Math.max(floor, m.rest - daily);
+    target = Math.max(floor, m.rest + burnedDay - daily);
+    floored = m.rest - daily < floor;
+  }
   target = Math.round(target / 10) * 10;
+  baseTarget = Math.round(baseTarget / 10) * 10;
 
   const weeks = weeklyKg > 0 ? Math.abs(diff) / weeklyKg : null;
   const eta = weeks ? addDays(dateKey(), Math.ceil(weeks * 7)) : null;
@@ -170,7 +189,7 @@ export function plan(state) {
   const f = (target * 0.27) / 9;
   const c = Math.max(0, (target - p * 4 - f * 9) / 4);
   return {
-    kg, goal, diff, mode, maintenance: m, target, dailyDelta: r0(daily), weeklyDelta: r0(daily * 7),
+    kg, goal, diff, mode, maintenance: m, target, baseTarget, burnedDay, dynamic, dailyDelta: r0(daily), weeklyDelta: r0(daily * 7),
     weeklyKg: r1(weeklyKg * 100) / 100, weeks, eta, floored,
     macros: { p: r0(p), c: r0(c), f: r0(f) },
   };
