@@ -201,7 +201,9 @@ export function bodyFat(profile, m) {
 // Números que vienen de Atajos en formato local: "8.430", "1.320,5", "320.45"
 export function parseLocaleNumber(s) {
   if (s == null) return null;
-  s = String(s).trim().replace(/\s/g, '');
+  const mm = String(s).match(/\d[\d.,\s]*/);
+  if (!mm) return null;
+  s = mm[0].replace(/\s/g, '').replace(/[.,]$/, '');
   if (!s) return null;
   const lc = s.lastIndexOf(','), ld = s.lastIndexOf('.');
   if (lc > -1 && ld > -1) {
@@ -217,11 +219,18 @@ export function parseLocaleNumber(s) {
 
 export function parseHealthClipboard(text) {
   if (!text) return null;
-  const m = String(text).match(/FITCAL\s*\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*([^|\n]*)\s*(?:\|\s*([^|\n]*))?/i);
-  if (!m) return null;
-  const steps = parseLocaleNumber(m[2]);
-  const kcal = parseLocaleNumber(m[3]);
-  return { date: m[1], steps: steps != null ? Math.round(steps) : null, hevyKcal: kcal != null ? Math.round(kcal) : null };
+  // Formatos aceptados: FITCAL|pasos|kcal  o  FITCAL|fecha|pasos|kcal (si la fecha no es yyyy-MM-dd se usa hoy)
+  const line = String(text).split('\n').find((l) => /FITCAL/i.test(l));
+  if (!line) return null;
+  const parts = line.slice(line.toUpperCase().indexOf('FITCAL') + 6).split('|').map((x) => x.trim());
+  if (parts[0] === '') parts.shift();
+  let date = dateKey(), stepsS, kcalS;
+  if (parts.length >= 3) { const iso = parts[0].match(/\d{4}-\d{2}-\d{2}/); if (iso) date = iso[0]; [, stepsS, kcalS] = parts; }
+  else [stepsS, kcalS] = parts;
+  const steps = parseLocaleNumber(stepsS);
+  const kcal = parseLocaleNumber(kcalS);
+  if (steps == null && kcal == null) return null;
+  return { date, steps: steps != null ? Math.round(steps) : null, hevyKcal: kcal != null ? Math.round(kcal) : null };
 }
 
 export function mealForTime(d = new Date()) {

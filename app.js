@@ -628,13 +628,14 @@ function healthGuide() {
   openSheet(`<h2>Conectar Apple Salud</h2><p class="lead">Se hace una sola vez en cada iPhone. El atajo lee tus pasos y las calorías que Hevy guarda en Salud.</p>
     <div class="card" style="margin-bottom:16px"><b>1 · Crear el atajo</b></div>
     <ol class="steps-guide">
-      <li>Abre la app <b>Atajos</b> → toca <b>+</b>. Nómbralo exactamente <span class="code">${SHORTCUT_NAME}</span>.</li>
-      <li>Agrega <b>Buscar muestras de salud</b>: tipo <b>Pasos</b>, filtro <b>Fecha de inicio es hoy</b>.</li>
-      <li>Agrega <b>Calcular estadísticas</b> → <b>Suma</b> de las muestras. Luego <b>Redondear número</b>.</li>
-      <li>Agrega otra <b>Buscar muestras de salud</b>: tipo <b>Energía activa</b>, filtros <b>Fecha de inicio es hoy</b> y <b>Fuente es Hevy</b>.</li>
-      <li>Otra vez <b>Calcular estadísticas → Suma</b> y <b>Redondear número</b>.</li>
-      <li>Agrega <b>Texto</b> y escribe: <span class="code">FITCAL|</span> + variable <b>Fecha actual</b> (formato personalizado <span class="code">yyyy-MM-dd</span>) + <span class="code">|</span> + pasos redondeados + <span class="code">|</span> + energía redondeada.</li>
-      <li>Agrega <b>Copiar al portapapeles</b> y <b>Mostrar notificación</b>: “Datos de hoy listos, abre FitCal”.</li>
+      <li>Abre <b>Atajos</b> → <b>+</b>. Toca el nombre arriba y ponle exactamente <span class="code">${SHORTCUT_NAME}</span>.</li>
+      <li><b>Buscar muestras de Salud</b>: Tipo <b>Pasos</b>. En el filtro de fecha elige <b>Fecha de inicio · es hoy</b> (no “en los últimos 7 días”).</li>
+      <li><b>Calcular estadísticas</b>: <b>Suma</b> de <i>Muestras de Salud</i>.</li>
+      <li><b>Redondear número</b>: entrada <i>Estadísticas</i>. Toca la variable y renómbrala <b>Pasos</b>.</li>
+      <li>Otra <b>Buscar muestras de Salud</b>: Tipo <b>Calorías activas</b>, <b>Fecha de inicio · es hoy</b>, <b>Fuente · es · Hevy</b>.</li>
+      <li><b>Calcular estadísticas → Suma</b> y <b>Redondear número</b>. Renombra la variable como <b>Kcal</b>.</li>
+      <li><b>Texto</b>: escribe <span class="code">FITCAL|</span>, toca <b>Variable</b> e inserta <b>Pasos</b> (la burbuja azul, no la palabra escrita), escribe <span class="code">|</span> e inserta <b>Kcal</b>.</li>
+      <li><b>Copiar al portapapeles</b> (entrada: Texto) y <b>Mostrar notificación</b>: “Datos de hoy listos, abre FitCal”.</li>
     </ol>
     <div class="card" style="margin:6px 0 16px"><b>2 · Automatizar a las 8 pm</b></div>
     <ol class="steps-guide">
