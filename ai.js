@@ -165,6 +165,18 @@ Responde SOLO con JSON: {"alternativas": [{"nombre": "", "porcion": "texto ej. 1
   }));
 }
 
+// Corrige un análisis existente según lo que diga el usuario
+export async function correctMeal(settings, current, correction, base64, onTry) {
+  const j = await ask(settings, `${CONTEXT}
+Este es el análisis actual de una comida (JSON):
+${JSON.stringify(current)}
+El usuario hace esta corrección: "${correction}".
+Aplica la corrección: cambia, quita o añade ingredientes y ajusta cantidades y macros. Mantén igual lo que el usuario no mencione.${base64 ? ' Usa también la foto como referencia.' : ''}
+Devuelve el análisis COMPLETO ya corregido.
+${FOOD_SCHEMA}`, base64 || null, onTry);
+  return normalizeFood(j);
+}
+
 // Prueba cada proveedor configurado por separado (para la pantalla de Ajustes)
 export async function testProviders(settings) {
   const out = [];

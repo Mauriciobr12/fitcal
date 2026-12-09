@@ -193,7 +193,7 @@ textarea.input { min-height: 96px; resize: none; }
 .item { display: grid; grid-template-columns: 1fr 86px 28px; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .item .in { font-weight: 600; font-size: 15px; }
 .item .im { font-size: 12px; color: var(--muted); }
-.item input { width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 11px; padding: 9px 8px; text-align: right; font-size: 15px; outline: none; }
+.item input { width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 11px; padding: 9px 22px 9px 8px; text-align: right; font-size: 15px; outline: none; }
 .item .x { color: var(--dim); }
 .conf { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; padding: 5px 10px; border-radius: 99px; background: var(--card2); color: var(--muted); }
 

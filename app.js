@@ -305,11 +305,15 @@ function openEditor(d) {
     <div class="row between" style="margin:16px 0 6px"><b>Porción</b>
       <div class="stepper" style="width:170px"><button data-a="portion" data-d="-0.25">−</button><input id="ed-portion" class="num" inputmode="decimal" value="${fmt1(d.portion)}" data-in="edPortion"><button data-a="portion" data-d="0.25">+</button></div>
     </div>
-    <div style="margin-top:14px"><b>Ingredientes</b> <span class="small muted">· ajusta los gramos</span></div>
+    <div style="margin-top:14px"><b>Ingredientes</b> <span class="small muted">· toca uno para editarlo o cambiarlo</span></div>
     <div id="ed-items">${d.items.map((it, i) => `
-      <div class="item" data-row="${i}"><div><div class="in">${esc(it.name)}</div><div class="im num">${itemMeta(it)}</div></div>
+      <div class="item" data-row="${i}"><button style="text-align:left" data-a="edItem" data-i="${i}"><div class="in">${esc(it.name)} <span style="color:var(--blue2)">${I.pen.replace('<svg', '<svg width="12" height="12"')}</span></div><div class="im num">${itemMeta(it)}</div></button>
         <div class="input-unit"><input class="num" inputmode="decimal" value="${it.grams ? fmt(it.grams) : ''}" placeholder="—" data-in="edGrams" data-i="${i}"><span class="u" style="right:8px;font-size:12px">g</span></div>
         <button class="x" data-a="edDelItem" data-i="${i}">${I.x.replace('<svg', '<svg width="16" height="16"')}</button></div>`).join('')}
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <button class="btn ghost sm" style="width:100%" data-a="edItem" data-i="-1">${I.plus.replace('<svg', '<svg width="15" height="15"')} Añadir ingrediente</button>
+      <button class="btn ghost sm" style="width:100%" data-a="edFix">${I.sparkle.replace('<svg', '<svg width="15" height="15"')} Corregir con IA</button>
     </div>
     <div class="field" style="margin-top:18px"><label>Comida</label><div class="chips">${MEAL_ORDER.map((m) => `<button class="chip ${d.meal === m ? 'on' : ''}" data-a="edMeal" data-m="${m}">${MEALS[m]}</button>`).join('')}</div></div>
     <div class="btns">
@@ -321,6 +325,106 @@ function openEditor(d) {
 function refreshEditor() {
   $('#ed-totals').innerHTML = totalsHtml(totalsOf(draft));
   draft.items.forEach((it, i) => { const r = $(`[data-row="${i}"] .im`); if (r) r.textContent = itemMeta(it); });
+}
+
+/* ---------- editar un ingrediente ---------- */
+let itemEdit = null; // { i, it }  (i = -1 → nuevo)
+function openItemEditor(i) {
+  const it = i >= 0 ? clone(draft.items[i]) : { name: '', grams: 100, kcal: 0, p: 0, c: 0, f: 0, base: { grams: 100, kcal: 0, p: 0, c: 0, f: 0 } };
+  itemEdit = { i, it };
+  renderItemEditor();
+}
+function renderItemEditor() {
+  const { i, it } = itemEdit;
+  const v = (x) => (x ? fmt1(x) : '');
+  openSheet(`<h2>${i >= 0 ? 'Editar ingrediente' : 'Añadir ingrediente'}</h2><p class="lead">Corrige los valores a mano o reemplázalo con una de las opciones de abajo</p>
+    <div class="field"><label>Nombre</label><input class="input" id="it-name" value="${esc(it.name)}" placeholder="Ej: Arroz blanco"></div>
+    <div class="field"><label>Cantidad</label><div class="input-unit"><input class="input num" id="it-g" inputmode="decimal" value="${v(it.grams)}" data-in="itGrams"><span class="u">g</span></div>
+      <p class="note">Al cambiar los gramos se recalculan los valores de abajo.</p></div>
+    <div class="f2">
+      <div class="field"><label>Calorías</label><div class="input-unit"><input class="input num" id="it-kcal" inputmode="decimal" value="${v(it.kcal)}"><span class="u">kcal</span></div></div>
+      <div class="field"><label>Proteína</label><div class="input-unit"><input class="input num" id="it-p" inputmode="decimal" value="${v(it.p)}"><span class="u">g</span></div></div>
+      <div class="field"><label>Carbohidratos</label><div class="input-unit"><input class="input num" id="it-c" inputmode="decimal" value="${v(it.c)}"><span class="u">g</span></div></div>
+      <div class="field"><label>Grasa</label><div class="input-unit"><input class="input num" id="it-f" inputmode="decimal" value="${v(it.f)}"><span class="u">g</span></div></div>
+    </div>
+    <div class="section-title" style="margin-top:8px">Reemplazar o completar con</div>
+    <div class="field"><div class="row"><input class="input" id="it-desc" placeholder="Ej: 1 taza de quinoa cocida"><button class="btn blue sm" data-a="itAI">${I.sparkle.replace('<svg', '<svg width="16" height="16"')}</button></div>
+      <p class="note">Escribe qué es en realidad y la IA calcula sus valores.</p></div>
+    <div class="grid2">
+      <button class="btn ghost sm" style="width:100%" data-a="itLabel">${I.camera.replace('<svg', '<svg width="15" height="15"')} Tabla nutricional</button>
+      <button class="btn ghost sm" style="width:100%" data-a="itRecent">${I.clock.replace('<svg', '<svg width="15" height="15"')} De recientes</button>
+    </div>
+    <div class="btns"><button class="btn blue" data-a="itSave">${i >= 0 ? 'Guardar ingrediente' : 'Añadir'}</button>
+      <button class="btn ghost" data-a="itBack">Volver</button></div>`);
+}
+function readItemForm() {
+  const it = itemEdit.it;
+  it.name = $('#it-name').value.trim() || it.name || 'Ingrediente';
+  it.grams = numIn($('#it-g').value) || 0;
+  for (const k of ['kcal', 'p', 'c', 'f']) it[k] = numIn($('#it-' + k).value) || 0;
+  it.base = { grams: it.grams, kcal: it.kcal, p: it.p, c: it.c, f: it.f };
+  return it;
+}
+function applyItems(newItems) {
+  const list = newItems.map((x) => ({ ...x, base: x.base || { grams: x.grams, kcal: x.kcal, p: x.p, c: x.c, f: x.f } }));
+  if (itemEdit.i >= 0) draft.items.splice(itemEdit.i, 1, ...list); else draft.items.push(...list);
+  itemEdit = null; openEditor(draft);
+}
+async function itemFromAI() {
+  const txt = $('#it-desc').value.trim();
+  if (!txt) return toast('Escribe qué ingrediente es', true);
+  openSheet(`<div class="analyzing"><div class="spinner"></div><h2>Calculando…</h2><p class="lead">${esc(txt)}</p>${aiStatus()}</div>`);
+  try {
+    const r = await AI.analyzeText(S.settings, txt, onTry);
+    if (!r.items.length) throw new Error('No entendí ese alimento');
+    applyItems(r.items); toast('Ingrediente actualizado');
+  } catch (e) { renderItemEditor(); toast(e.message, true); }
+}
+async function itemFromLabel() {
+  readItemForm();
+  const file = await pickFile({ capture: true }); if (!file) return;
+  let im; try { im = await prepImage(file); } catch (e) { return toast(e.message, true); }
+  openSheet(`<div class="analyzing"><div class="shimmer"><img src="${im.preview}" alt=""></div><div class="spinner"></div><h2>Leyendo la tabla…</h2>${aiStatus()}</div>`);
+  try {
+    const pr = await AI.readLabel(S.settings, im.base64, onTry);
+    const it = itemEdit.it;
+    const g = it.grams || pr.serving || 100, k = g / 100;
+    Object.assign(it, { name: pr.name || it.name, grams: g, kcal: pr.per100.kcal * k, p: pr.per100.p * k, c: pr.per100.c * k, f: pr.per100.f * k,
+      base: { grams: 100, ...pr.per100 } });
+    renderItemEditor(); toast('Valores de la tabla aplicados. Ajusta los gramos si hace falta.');
+  } catch (e) { renderItemEditor(); toast(e.message, true); }
+}
+function itemRecentSheet() {
+  readItemForm();
+  if (!S.recents.length) return toast('Aún no hay recientes', true);
+  openSheet(`<h2>Elegir de recientes</h2><p class="lead">Reemplaza este ingrediente por algo que ya registraste</p>
+    ${S.recents.slice(0, 15).map((r, i) => `<button class="food" style="width:100%;text-align:left" data-a="itPickRecent" data-i="${i}">
+      ${r.thumb ? `<img class="thumb" src="${r.thumb}" alt="">` : `<span class="thumb">${I.plate}</span>`}
+      <div class="grow"><div class="n">${esc(r.name)}</div><div class="m num"><span>P ${fmt(r.p)}g · C ${fmt(r.c)}g · G ${fmt(r.f)}g</span></div></div>
+      <div class="kc num">${fmt(r.kcal)}</div></button>`).join('')}
+    <div class="btns"><button class="btn ghost" data-a="itBackForm">Volver</button></div>`);
+}
+function fixSheet() {
+  openSheet(`<h2>Corregir con IA</h2><p class="lead">Dile qué está mal y la IA recalcula todo el plato</p>
+    <div class="field"><textarea class="input" id="fix-txt" placeholder="Ej: no es arroz blanco, es arroz integral; el pollo era frito; añade una cucharada de aceite"></textarea></div>
+    <div class="btns"><button class="btn blue" data-a="fixGo">${I.sparkle.replace('<svg', '<svg width="18" height="18"')} Corregir</button>
+      <button class="btn ghost" data-a="itBack">Volver</button></div>`);
+  setTimeout(() => $('#fix-txt')?.focus(), 350);
+}
+async function fixGo() {
+  const txt = $('#fix-txt').value.trim();
+  if (!txt) return toast('Escribe la corrección', true);
+  const back = clone(draft);
+  const current = { nombre: draft.name, items: draft.items.map((x) => ({ nombre: x.name, gramos: Math.round(x.grams), kcal: Math.round(x.kcal), proteina: Math.round(x.p), carbohidratos: Math.round(x.c), grasa: Math.round(x.f) })) };
+  const img = draft.preview && draft.preview.startsWith('data:image/jpeg') ? draft.preview.split(',')[1] : null;
+  openSheet(`<div class="analyzing">${draft.preview ? `<div class="shimmer"><img src="${draft.preview}" alt=""></div>` : ''}<div class="spinner"></div><h2>Corrigiendo…</h2><p class="lead">${esc(txt)}</p>${aiStatus()}</div>`);
+  try {
+    const r = await AI.correctMeal(S.settings, current, txt, img, onTry);
+    if (!r.items.length) throw new Error('La IA no devolvió ingredientes');
+    openEditor({ ...back, name: r.name || back.name, confidence: r.confidence, note: [r.note, AI.lastUsed && `vía ${AI.lastUsed}`].filter(Boolean).join(' · '),
+      items: r.items.map((it) => ({ ...it, base: { grams: it.grams, kcal: it.kcal, p: it.p, c: it.c, f: it.f } })) });
+    toast('Plato corregido');
+  } catch (e) { openEditor(back); toast(e.message, true); }
 }
 
 function saveDraft() {
@@ -978,6 +1082,22 @@ const A = {
     draft.items.splice(+d.i, 1); openEditor(draft);
   },
   edSave: saveDraft,
+  edItem: (d) => openItemEditor(+d.i),
+  edFix: () => { if (!hasAI()) return toast('Agrega una clave de IA en Ajustes', true); fixSheet(); },
+  fixGo,
+  itAI: () => { if (!hasAI()) return toast('Agrega una clave de IA en Ajustes', true); readItemForm(); itemFromAI(); },
+  itLabel: () => { if (!hasAI()) return toast('Agrega una clave de IA en Ajustes', true); itemFromLabel(); },
+  itRecent: itemRecentSheet,
+  itPickRecent: (d) => {
+    const r = S.recents[+d.i];
+    const sc = (r.portion || 1);
+    const items = (r.items && r.items.length ? r.items : [{ name: r.name, grams: r.grams || 0, kcal: r.kcal, p: r.p, c: r.c, f: r.f }])
+      .map((x) => ({ name: x.name, grams: (x.grams || 0) * sc, kcal: x.kcal * sc, p: x.p * sc, c: x.c * sc, f: x.f * sc }));
+    applyItems(items); toast('Ingrediente reemplazado');
+  },
+  itBackForm: () => renderItemEditor(),
+  itSave: () => { const it = readItemForm(); if (!it.kcal && !it.p && !it.c && !it.f) return toast('Escribe al menos las calorías', true); applyItems([it]); },
+  itBack: () => { itemEdit = null; openEditor(draft); },
   edDelete: () => { const dd = day(); dd.foods = dd.foods.filter((x) => x.id !== draft.id); saveDay(); draft = null; closeSheet(); renderView(); toast('Comida eliminada'); },
   swaps: () => { if (!hasAI()) return toast('Agrega una clave de IA en Ajustes', true); showSwaps(); },
   useAlt: (d) => {
@@ -1044,6 +1164,12 @@ const A = {
 };
 
 const INPUTS = {
+  itGrams: (el) => {
+    const it = itemEdit?.it; const v = numIn(el.value);
+    if (!it || v == null || !it.base || !(it.base.grams > 0)) return;
+    const k = v / it.base.grams;
+    for (const key of ['kcal', 'p', 'c', 'f']) { const inp = $('#it-' + key); if (inp) inp.value = fmt1(it.base[key] * k); }
+  },
   edName: (el) => { draft.name = el.value; },
   edPortion: (el) => { const v = numIn(el.value); if (v && v > 0) { draft.portion = v; refreshEditor(); } },
   edGrams: (el) => {
