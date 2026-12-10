@@ -124,6 +124,7 @@ function vHoy() {
   const over = left < 0;
   const isToday = S.date === C.dateKey();
   const wGoal = C.waterGoal(S, d);
+  const wat = C.dayWater(d);
   const showHealth = isToday && new Date().getHours() >= 20 && !d.healthImportedAt;
 
   const macro = (k, label, icon, eaten, goal) => {
@@ -159,10 +160,10 @@ function vHoy() {
   </div>
   <div class="card water" style="margin-top:12px">
     <div class="row between">
-      <div class="row"><span class="icon-chip">${I.drop}</span><div><div style="font-weight:700">Agua</div><div class="small muted">Meta ${fmt(wGoal)} ml</div></div></div>
-      <button class="num" data-a="waterCustom" style="font-size:24px;font-weight:800;letter-spacing:-.03em">${fmt(d.water || 0)}<span class="muted" style="font-size:14px;font-weight:600"> ml</span></button>
+      <div class="row"><span class="icon-chip">${I.drop}</span><div><div style="font-weight:700">Agua</div><div class="small muted">Meta ${fmt(wGoal)} ml${wat.foods ? ` · ${fmt(wat.foods)} de bebidas` : ''}</div></div></div>
+      <button class="num" data-a="waterCustom" style="font-size:24px;font-weight:800;letter-spacing:-.03em">${fmt(wat.total)}<span class="muted" style="font-size:14px;font-weight:600"> ml</span></button>
     </div>
-    <div class="water-bar"><i style="width:${Math.min(100, ((d.water || 0) / wGoal) * 100)}%"></i></div>
+    <div class="water-bar"><i style="width:${Math.min(100, (wat.total / wGoal) * 100)}%"></i></div>
     <div class="water-btns">
       <button class="wbtn" data-a="water" data-ml="-250">−250</button>
       <button class="wbtn" data-a="water" data-ml="250">+250</button>
@@ -183,7 +184,7 @@ function foodRow(f) {
   return `<button class="food" style="width:100%;text-align:left" data-a="editFood" data-id="${f.id}">
     ${f.thumb ? `<img class="thumb" src="${f.thumb}" alt="">` : `<span class="thumb">${f.source === 'barcode' ? I.barcode : I.plate}</span>`}
     <div class="grow"><div class="n">${esc(f.name)}</div>
-      <div class="m num"><span style="color:${COL.p}">P ${fmt(f.p)}g</span><span style="color:${COL.c}">C ${fmt(f.c)}g</span><span style="color:${COL.f}">G ${fmt(f.f)}g</span></div></div>
+      <div class="m num"><span style="color:${COL.p}">P ${fmt(f.p)}g</span><span style="color:${COL.c}">C ${fmt(f.c)}g</span><span style="color:${COL.f}">G ${fmt(f.f)}g</span>${C.foodWater(f) >= 1 ? `<span style="color:var(--cyan)">💧${fmt(C.foodWater(f))} ml</span>` : ''}</div></div>
     <div><div class="kc num">${fmt(f.kcal)}</div><div class="t">kcal${time ? ' · ' + time : ''}</div></div>
   </button>`;
 }
@@ -272,7 +273,7 @@ async function photoFlow(fromLibrary) {
 function draftFromAI(r, extra = {}) {
   return {
     name: r.name, meal: C.mealForTime(), portion: 1, confidence: r.confidence, note: [r.note, AI.lastUsed && `vía ${AI.lastUsed}`].filter(Boolean).join(' · '),
-    items: r.items.map((it) => ({ ...it, base: { grams: it.grams, kcal: it.kcal, p: it.p, c: it.c, f: it.f } })),
+    items: r.items.map((it) => ({ ...it, base: { grams: it.grams, kcal: it.kcal, p: it.p, c: it.c, f: it.f, w: it.w } })),
     ...extra,
   };
 }
@@ -291,7 +292,8 @@ function totalsHtml(t) {
     <div class="tot"><div class="v num">${fmt(t.c)}g</div><div class="k"><i class="dot" style="background:${COL.c}"></i>Carbos</div></div>
     <div class="tot"><div class="v num">${fmt(t.f)}g</div><div class="k"><i class="dot" style="background:${COL.f}"></i>Grasa</div></div>`;
 }
-function itemMeta(it) { return `${fmt(it.kcal)} kcal · P ${fmt(it.p)} · C ${fmt(it.c)} · G ${fmt(it.f)}`; }
+function itemMeta(it) { const w = C.itemWater(it); return `${fmt(it.kcal)} kcal · P ${fmt(it.p)} · C ${fmt(it.c)} · G ${fmt(it.f)}${w >= 1 ? ` · 💧${fmt(w)} ml` : ''}`; }
+function waterLine(d) { const w = d.items.reduce((s, it) => s + C.itemWater(it), 0) * (d.portion || 1); return w >= 1 ? `💧 Aporta <b>${fmt(w)} ml</b> a tu meta de agua` : ''; }
 
 function openEditor(d) {
   draft = d;
@@ -302,6 +304,7 @@ function openEditor(d) {
     <div class="field"><input class="input" id="ed-name" value="${esc(d.name)}" style="font-size:22px;font-weight:800;padding:12px 14px" data-in="edName"></div>
     ${confTxt ? `<div class="row" style="gap:8px;flex-wrap:wrap"><span class="conf">${I.sparkle.replace('<svg', '<svg width="13" height="13"')}${confTxt}</span>${d.note ? `<span class="small muted">${esc(d.note)}</span>` : ''}</div>` : ''}
     <div class="totals" id="ed-totals">${totalsHtml(totalsOf(d))}</div>
+    <p class="small muted" id="ed-water" style="margin:-4px 2px 0">${waterLine(d)}</p>
     <div class="row between" style="margin:16px 0 6px"><b>Porción</b>
       <div class="stepper" style="width:170px"><button data-a="portion" data-d="-0.25">−</button><input id="ed-portion" class="num" inputmode="decimal" value="${fmt1(d.portion)}" data-in="edPortion"><button data-a="portion" data-d="0.25">+</button></div>
     </div>
@@ -324,6 +327,7 @@ function openEditor(d) {
 }
 function refreshEditor() {
   $('#ed-totals').innerHTML = totalsHtml(totalsOf(draft));
+  const we = $('#ed-water'); if (we) we.innerHTML = waterLine(draft);
   draft.items.forEach((it, i) => { const r = $(`[data-row="${i}"] .im`); if (r) r.textContent = itemMeta(it); });
 }
 
@@ -347,6 +351,8 @@ function renderItemEditor() {
       <div class="field"><label>Carbohidratos</label><div class="input-unit"><input class="input num" id="it-c" inputmode="decimal" value="${v(it.c)}"><span class="u">g</span></div></div>
       <div class="field"><label>Grasa</label><div class="input-unit"><input class="input num" id="it-f" inputmode="decimal" value="${v(it.f)}"><span class="u">g</span></div></div>
     </div>
+    <div class="field"><label>Agua que aporta (bebidas y líquidos)</label><div class="input-unit"><input class="input num" id="it-w" inputmode="decimal" value="${v(C.itemWater(it))}" placeholder="0"><span class="u">ml</span></div>
+      <p class="note">Se suma solo a tu contador de agua del día. Déjalo en 0 si es un alimento sólido.</p></div>
     <div class="section-title" style="margin-top:8px">Reemplazar o completar con</div>
     <div class="field"><div class="row"><input class="input" id="it-desc" placeholder="Ej: 1 taza de quinoa cocida"><button class="btn blue sm" data-a="itAI">${I.sparkle.replace('<svg', '<svg width="16" height="16"')}</button></div>
       <p class="note">Escribe qué es en realidad y la IA calcula sus valores.</p></div>
@@ -362,11 +368,12 @@ function readItemForm() {
   it.name = $('#it-name').value.trim() || it.name || 'Ingrediente';
   it.grams = numIn($('#it-g').value) || 0;
   for (const k of ['kcal', 'p', 'c', 'f']) it[k] = numIn($('#it-' + k).value) || 0;
-  it.base = { grams: it.grams, kcal: it.kcal, p: it.p, c: it.c, f: it.f };
+  it.w = numIn($('#it-w').value) || 0;
+  it.base = { grams: it.grams, kcal: it.kcal, p: it.p, c: it.c, f: it.f, w: it.w };
   return it;
 }
 function applyItems(newItems) {
-  const list = newItems.map((x) => ({ ...x, base: x.base || { grams: x.grams, kcal: x.kcal, p: x.p, c: x.c, f: x.f } }));
+  const list = newItems.map((x) => ({ ...x, base: x.base || { grams: x.grams, kcal: x.kcal, p: x.p, c: x.c, f: x.f, w: x.w } }));
   if (itemEdit.i >= 0) draft.items.splice(itemEdit.i, 1, ...list); else draft.items.push(...list);
   itemEdit = null; openEditor(draft);
 }
@@ -389,8 +396,9 @@ async function itemFromLabel() {
     const pr = await AI.readLabel(S.settings, im.base64, onTry);
     const it = itemEdit.it;
     const g = it.grams || pr.serving || 100, k = g / 100;
-    Object.assign(it, { name: pr.name || it.name, grams: g, kcal: pr.per100.kcal * k, p: pr.per100.p * k, c: pr.per100.c * k, f: pr.per100.f * k,
-      base: { grams: 100, ...pr.per100 } });
+    const nm = pr.name || it.name;
+    Object.assign(it, { name: nm, grams: g, kcal: pr.per100.kcal * k, p: pr.per100.p * k, c: pr.per100.c * k, f: pr.per100.f * k, w: C.guessWater(nm, g),
+      base: { grams: 100, ...pr.per100, w: C.guessWater(nm, 100) } });
     renderItemEditor(); toast('Valores de la tabla aplicados. Ajusta los gramos si hace falta.');
   } catch (e) { renderItemEditor(); toast(e.message, true); }
 }
@@ -415,14 +423,14 @@ async function fixGo() {
   const txt = $('#fix-txt').value.trim();
   if (!txt) return toast('Escribe la corrección', true);
   const back = clone(draft);
-  const current = { nombre: draft.name, items: draft.items.map((x) => ({ nombre: x.name, gramos: Math.round(x.grams), kcal: Math.round(x.kcal), proteina: Math.round(x.p), carbohidratos: Math.round(x.c), grasa: Math.round(x.f) })) };
+  const current = { nombre: draft.name, items: draft.items.map((x) => ({ nombre: x.name, gramos: Math.round(x.grams), kcal: Math.round(x.kcal), proteina: Math.round(x.p), carbohidratos: Math.round(x.c), grasa: Math.round(x.f), agua_ml: Math.round(C.itemWater(x)) })) };
   const img = draft.preview && draft.preview.startsWith('data:image/jpeg') ? draft.preview.split(',')[1] : null;
   openSheet(`<div class="analyzing">${draft.preview ? `<div class="shimmer"><img src="${draft.preview}" alt=""></div>` : ''}<div class="spinner"></div><h2>Corrigiendo…</h2><p class="lead">${esc(txt)}</p>${aiStatus()}</div>`);
   try {
     const r = await AI.correctMeal(S.settings, current, txt, img, onTry);
     if (!r.items.length) throw new Error('La IA no devolvió ingredientes');
     openEditor({ ...back, name: r.name || back.name, confidence: r.confidence, note: [r.note, AI.lastUsed && `vía ${AI.lastUsed}`].filter(Boolean).join(' · '),
-      items: r.items.map((it) => ({ ...it, base: { grams: it.grams, kcal: it.kcal, p: it.p, c: it.c, f: it.f } })) });
+      items: r.items.map((it) => ({ ...it, base: { grams: it.grams, kcal: it.kcal, p: it.p, c: it.c, f: it.f, w: it.w } })) });
     toast('Plato corregido');
   } catch (e) { openEditor(back); toast(e.message, true); }
 }
@@ -433,7 +441,8 @@ function saveDraft() {
   const d = day();
   const food = {
     id: draft.id || uid(), name: draft.name.trim() || 'Comida', meal: draft.meal, portion: draft.portion,
-    items: draft.items.map(({ name, grams, kcal, p, c, f, base }) => ({ name, grams, kcal, p, c, f, base })),
+    items: draft.items.map(({ name, grams, kcal, p, c, f, w, base }) => ({ name, grams, kcal, p, c, f, w: w != null ? w : C.guessWater(name, grams), base })),
+    water: Math.round(draft.items.reduce((s, it) => s + C.itemWater(it), 0) * (draft.portion || 1)),
     kcal: t.kcal, p: t.p, c: t.c, f: t.f, grams: t.grams, thumb: draft.thumb || null, source: draft.source || 'manual',
     barcode: draft.barcode || null, time: draft.time || Date.now(),
   };
@@ -565,7 +574,7 @@ function draftFromProduct(code, prod) {
   const g = prod.serving || 100;
   const k = g / 100;
   const item = { name: prod.name, grams: g, kcal: prod.per100.kcal * k, p: prod.per100.p * k, c: prod.per100.c * k, f: prod.per100.f * k,
-    base: { grams: 100, ...prod.per100 } };
+    w: C.guessWater(prod.name, g), base: { grams: 100, ...prod.per100, w: C.guessWater(prod.name, 100) } };
   return { name: prod.brand ? `${prod.name} · ${prod.brand}` : prod.name, meal: C.mealForTime(), portion: 1, items: [item], source: 'barcode', barcode: code,
     note: `${fmt(prod.per100.kcal)} kcal por 100 g${prod.serving ? ` · porción ${fmt(prod.serving)} g` : ''}`, confidence: null };
 }
@@ -608,11 +617,11 @@ function water(ml) {
   renderView();
 }
 function waterCustom() {
-  const d = day();
-  openSheet(`<h2>Agua</h2><p class="lead">Llevas <b class="num">${fmt(d.water || 0)} ml</b> de <span class="num">${fmt(C.waterGoal(S, d))}</span> ml</p>
+  const d = day(); const wat = C.dayWater(d);
+  openSheet(`<h2>Agua</h2><p class="lead">Llevas <b class="num">${fmt(wat.total)} ml</b> de <span class="num">${fmt(C.waterGoal(S, d))}</span> ml${wat.foods ? ` (<span class="num">${fmt(wat.manual)}</span> de agua + <span class="num">${fmt(wat.foods)}</span> de bebidas y líquidos de tus comidas)` : ''}</p>
     <div class="field"><label>Agregar cantidad</label><div class="input-unit"><input class="input num" id="w-add" inputmode="numeric" placeholder="330"><span class="u">ml</span></div></div>
     <div class="chips" style="margin-bottom:16px">${[150, 330, 600, 750, 1000].map((v) => `<button class="chip" data-a="wQuick" data-ml="${v}">${v} ml</button>`).join('')}</div>
-    <div class="field"><label>Total del día (corregir)</label><div class="input-unit"><input class="input num" id="w-total" inputmode="numeric" value="${d.water || 0}"><span class="u">ml</span></div></div>
+    <div class="field"><label>Agua tomada hoy (sin contar las bebidas de tus comidas)</label><div class="input-unit"><input class="input num" id="w-total" inputmode="numeric" value="${d.water || 0}"><span class="u">ml</span></div></div>
     <div class="field"><label>Meta diaria</label><div class="input-unit"><input class="input num" id="w-goal" inputmode="numeric" placeholder="Automática: ${fmt(C.waterGoal({ ...S, profile: { ...S.profile, waterGoal: null } }, d))}" value="${S.profile.waterGoal || ''}"><span class="u">ml</span></div>
       <p class="note">Déjala vacía para calcularla según tu peso (35 ml/kg) y tu ejercicio del día.</p></div>
     <div class="btns"><button class="btn blue" data-a="waterSave">Guardar</button></div>`);
@@ -1092,7 +1101,7 @@ const A = {
     const r = S.recents[+d.i];
     const sc = (r.portion || 1);
     const items = (r.items && r.items.length ? r.items : [{ name: r.name, grams: r.grams || 0, kcal: r.kcal, p: r.p, c: r.c, f: r.f }])
-      .map((x) => ({ name: x.name, grams: (x.grams || 0) * sc, kcal: x.kcal * sc, p: x.p * sc, c: x.c * sc, f: x.f * sc }));
+      .map((x) => ({ name: x.name, grams: (x.grams || 0) * sc, kcal: x.kcal * sc, p: x.p * sc, c: x.c * sc, f: x.f * sc, w: C.itemWater(x) * sc }));
     applyItems(items); toast('Ingrediente reemplazado');
   },
   itBackForm: () => renderItemEditor(),
@@ -1102,7 +1111,7 @@ const A = {
   swaps: () => { if (!hasAI()) return toast('Agrega una clave de IA en Ajustes', true); showSwaps(); },
   useAlt: (d) => {
     const a = window.__alts[+d.i]; const back = window.__altBack;
-    openEditor({ ...back, name: a.name, confidence: null, note: a.portion, items: [{ name: a.name, grams: a.grams, kcal: a.kcal, p: a.p, c: a.c, f: a.f, base: { grams: a.grams, kcal: a.kcal, p: a.p, c: a.c, f: a.f } }], portion: 1 });
+    openEditor({ ...back, name: a.name, confidence: null, note: a.portion, items: [{ name: a.name, grams: a.grams, kcal: a.kcal, p: a.p, c: a.c, f: a.f, base: { grams: a.grams, kcal: a.kcal, p: a.p, c: a.c, f: a.f } }], portion: 1, water: undefined });
   },
   backToEditor: () => openEditor(window.__altBack),
   water: (d) => water(+d.ml),
@@ -1169,6 +1178,7 @@ const INPUTS = {
     if (!it || v == null || !it.base || !(it.base.grams > 0)) return;
     const k = v / it.base.grams;
     for (const key of ['kcal', 'p', 'c', 'f']) { const inp = $('#it-' + key); if (inp) inp.value = fmt1(it.base[key] * k); }
+    const wi = $('#it-w'); if (wi) wi.value = fmt1(it.base.w != null ? it.base.w * k : C.guessWater($('#it-name').value, v));
   },
   edName: (el) => { draft.name = el.value; },
   edPortion: (el) => { const v = numIn(el.value); if (v && v > 0) { draft.portion = v; refreshEditor(); } },
@@ -1176,7 +1186,7 @@ const INPUTS = {
     const it = draft.items[+el.dataset.i]; const v = numIn(el.value);
     if (v == null) return;
     it.grams = v;
-    if (it.base && it.base.grams > 0) { const k = v / it.base.grams; it.kcal = it.base.kcal * k; it.p = it.base.p * k; it.c = it.base.c * k; it.f = it.base.f * k; }
+    if (it.base && it.base.grams > 0) { const k = v / it.base.grams; it.kcal = it.base.kcal * k; it.p = it.base.p * k; it.c = it.base.c * k; it.f = it.base.f * k; if (it.base.w != null) it.w = it.base.w * k; }
     refreshEditor();
   },
   cardioCalc: () => { const o = $('#cd-out'); if (o) o.textContent = fmt(cardioValues().kcal); },

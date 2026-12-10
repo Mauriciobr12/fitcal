@@ -252,6 +252,34 @@ export function parseHealthClipboard(text) {
   return { date, steps: steps != null ? Math.round(steps) : null, hevyKcal: kcal != null ? Math.round(kcal) : null };
 }
 
+// Agua que aportan bebidas y líquidos (ml). Se usa cuando la IA no la indicó.
+const WATER_RULES = [
+  [/\bagua\b(?!\s*de\s*coco)|agua\s*con\s*gas|soda\b/i, 1],
+  [/caf[eé]|tinto|espresso|americano|capuccino|cappuccino|latte|\bt[eé]\b|aromática|aromatica|infusi[oó]n|tisana|agua\s*de\s*panela|aguapanela/i, 0.97],
+  [/caldo|consom[eé]|sopa|crema\s+de\b|sancocho|ajiaco|mazamorra/i, 0.88],
+  [/gaseosa|refresco|cola\b|cerveza|bebida|electrolit|hidratante|gatorade|powerade|agua\s*de\s*coco/i, 0.92],
+  [/jugo|zumo|limonada|naranjada|lulada|refajo/i, 0.88],
+  [/leche|kumis|k[eé]fir|yogur(t)?\s*(bebible|l[ií]quido)|bebida\s*de\s*(almendra|avena|soya|soja)/i, 0.88],
+  [/batido|smoothie|malteada|chocolate\s*(caliente|en\s*leche)|avena\s*(l[ií]quida|en\s*leche)|colada/i, 0.8],
+];
+export function guessWater(name, grams) {
+  if (!name || !grams) return 0;
+  for (const [re, f] of WATER_RULES) if (re.test(name)) return grams * f;
+  return 0;
+}
+export function itemWater(it) { return it && it.w != null ? it.w : guessWater(it?.name, it?.grams); }
+export function foodWater(f) {
+  if (!f) return 0;
+  if (f.water != null) return f.water;
+  if (f.items && f.items.length) return f.items.reduce((s, it) => s + itemWater(it), 0) * (f.portion || 1);
+  return guessWater(f.name, f.grams);
+}
+export function dayWater(day) {
+  const manual = (day && day.water) || 0;
+  const foods = ((day && day.foods) || []).reduce((s, f) => s + foodWater(f), 0);
+  return { manual, foods: Math.round(foods), total: Math.round(manual + foods) };
+}
+
 export function mealForTime(d = new Date()) {
   const h = d.getHours();
   if (h < 11) return 'desayuno';

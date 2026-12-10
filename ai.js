@@ -13,8 +13,9 @@ export const PROVIDERS = {
 };
 
 const FOOD_SCHEMA = `Responde SOLO con JSON válido con esta forma exacta:
-{"nombre": "nombre corto del plato en español", "confianza": "alta|media|baja", "nota": "una frase corta con supuestos (ej. aceite estimado)", "items": [{"nombre": "ingrediente", "gramos": 0, "kcal": 0, "proteina": 0, "carbohidratos": 0, "grasa": 0}]}
-Los macros van en gramos. Los valores de cada item son para los gramos indicados (no por 100 g).`;
+{"nombre": "nombre corto del plato en español", "confianza": "alta|media|baja", "nota": "una frase corta con supuestos (ej. aceite estimado)", "items": [{"nombre": "ingrediente", "gramos": 0, "kcal": 0, "proteina": 0, "carbohidratos": 0, "grasa": 0, "agua_ml": 0}]}
+Los macros van en gramos. Los valores de cada item son para los gramos indicados (no por 100 g).
+"agua_ml" = mililitros de agua que aporta el item SOLO si es una bebida o un líquido (agua, café, té, aromática, jugo, leche, gaseosa, bebida vegetal, caldo o sopa): aproximadamente su volumen por su % de agua. Para alimentos sólidos pon 0. Las bebidas van como items separados con sus ml como "gramos".`;
 
 const CONTEXT = `Eres un nutricionista experto en comida colombiana y latinoamericana. Estima porciones con realismo (platos caseros colombianos: arroz, fríjoles, arepa, plátano, patacón, carne, pollo, huevo, etc.). Incluye aceites y salsas probables como items separados si se ven o son típicos de la preparación.`;
 
@@ -130,6 +131,7 @@ function normalizeFood(j) {
     p: num(it.proteina ?? it.protein),
     c: num(it.carbohidratos ?? it.carbs),
     f: num(it.grasa ?? it.fat),
+    w: it.agua_ml != null ? num(it.agua_ml) : undefined,
   }));
   return { name: String(j.nombre || j.name || 'Comida'), confidence: j.confianza || 'media', note: j.nota || '', items };
 }
