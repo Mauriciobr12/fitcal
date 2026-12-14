@@ -35,6 +35,7 @@ export const I = {
   avocado: s('<path d="M12 2c3 0 5 4 6 8 1.4 5.3-1.6 11-6 11s-7.4-5.7-6-11c1-4 3-8 6-8z"/><circle cx="12" cy="14" r="3"/>'),
   plate: s('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>'),
   steps: s('<path d="M4 16v-2.4C4 11.5 3 10.5 3 8c0-2.7 1.5-6 4.5-6C9.4 2 10 3.8 10 5.5c0 3.1-2 5.7-2 8.7V16a2 2 0 1 1-4 0zM20 20v-2.4c0-2.1 1-3.1 1-5.6 0-2.7-1.5-6-4.5-6C14.6 6 14 7.8 14 9.5c0 3.1 2 5.7 2 8.7V20a2 2 0 1 0 4 0z"/>'),
+  bookmark: s('<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>'),
   check: s('<path d="M20 6 9 17l-5-5"/>', 'stroke-width="2.6"'),
   info: s('<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>'),
   image: s('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>'),

@@ -28,7 +28,7 @@ const dayLabel = (k) => {
 
 /* ---------- estado ---------- */
 const S = {
-  profile: null, settings: {}, days: {}, weights: [], measures: [], products: {}, recents: [],
+  profile: null, settings: {}, days: {}, weights: [], measures: [], products: {}, recents: [], saved: [],
   tab: 'hoy', date: C.dateKey(), range: 90,
 };
 const day = (k = S.date) => (S.days[k] ||= { foods: [], water: 0, exercises: [], steps: null });
@@ -43,6 +43,7 @@ async function load() {
   S.measures = all.measures || [];
   S.products = all.products || {};
   S.recents = all.recents || [];
+  S.saved = all.saved || [];
   S.days = {};
   for (const k of Object.keys(all)) if (k.startsWith('day:')) S.days[k.slice(4)] = all[k];
 }
@@ -166,7 +167,7 @@ function vHoy() {
     <div class="water-bar"><i style="width:${Math.min(100, (wat.total / wGoal) * 100)}%"></i></div>
     <div class="water-btns">
       <button class="wbtn" data-a="water" data-ml="-250">−250</button>
-      <button class="wbtn" data-a="water" data-ml="250">+250</button>
+      <button class="wbtn" data-a="water" data-ml="300">+300</button>
       <button class="wbtn" data-a="water" data-ml="500">+500</button>
       <button class="wbtn primary" data-a="waterCustom">Otra</button>
     </div>
@@ -191,13 +192,14 @@ function foodRow(f) {
 
 /* ---------- AGREGAR ---------- */
 function openAdd() {
-  const rec = S.recents.slice(0, 6);
+  const rec = S.recents.slice(0, 15);
   openSheet(`
     <h2>Agregar</h2><p class="lead">${S.date === C.dateKey() ? 'Registra lo que comiste hoy' : 'Registrando en ' + dayLabel(S.date).toLowerCase()}</p>
     <div class="tiles">
       <button class="tile hero-tile" data-a="photo"><span class="ic">${I.camera}</span><span><b>Escanear comida</b><span>Toma una foto de tu plato</span></span></button>
       <button class="tile" data-a="scanBarcode"><span class="ic">${I.barcode}</span><span><b>Código de barras</b><span>Productos empacados</span></span></button>
       <button class="tile" data-a="describe"><span class="ic">${I.pen}</span><span><b>Describir</b><span>Escribe qué comiste</span></span></button>
+      <button class="tile" data-a="savedSheet"><span class="ic">${I.bookmark}</span><span><b>Mis productos</b><span>${S.saved.length ? `${S.saved.length} guardado${S.saved.length === 1 ? '' : 's'}` : 'Ingredientes guardados'}</span></span></button>
       <button class="tile" data-a="photo" data-lib="1"><span class="ic">${I.image}</span><span><b>Desde galería</b><span>Foto que ya tomaste</span></span></button>
       <button class="tile" data-a="cardioSheet"><span class="ic">${I.walk}</span><span><b>Cardio</b><span>Caminata, caminadora</span></span></button>
       <button class="tile" data-a="weightSheet"><span class="ic">${I.scale}</span><span><b>Peso</b><span>Registra tu peso</span></span></button>
@@ -321,6 +323,7 @@ function openEditor(d) {
     <div class="field" style="margin-top:18px"><label>Comida</label><div class="chips">${MEAL_ORDER.map((m) => `<button class="chip ${d.meal === m ? 'on' : ''}" data-a="edMeal" data-m="${m}">${MEALS[m]}</button>`).join('')}</div></div>
     <div class="btns">
       <button class="btn blue" data-a="edSave">${I.check.replace('<svg', '<svg width="20" height="20"')} ${editing ? 'Guardar cambios' : 'Registrar'}</button>
+      <button class="btn ghost" data-a="edSaveProducts">${I.bookmark.replace('<svg', '<svg width="18" height="18"')} Guardar en mis productos</button>
       <button class="btn ghost" data-a="swaps">${I.swap.replace('<svg', '<svg width="18" height="18"')} Ver alternativas más saludables</button>
       ${editing ? `<button class="btn danger" data-a="edDelete">Eliminar</button>` : ''}
     </div>`);
@@ -359,8 +362,10 @@ function renderItemEditor() {
     <div class="grid2">
       <button class="btn ghost sm" style="width:100%" data-a="itLabel">${I.camera.replace('<svg', '<svg width="15" height="15"')} Tabla nutricional</button>
       <button class="btn ghost sm" style="width:100%" data-a="itRecent">${I.clock.replace('<svg', '<svg width="15" height="15"')} De recientes</button>
+      <button class="btn ghost sm" style="width:100%;grid-column:span 2" data-a="itSaved">${I.bookmark.replace('<svg', '<svg width="15" height="15"')} De mis productos</button>
     </div>
-    <div class="btns"><button class="btn blue" data-a="itSave">${i >= 0 ? 'Guardar ingrediente' : 'Añadir'}</button>
+    <div class="btns"><button class="btn blue" data-a="itSave">${i >= 0 ? 'Aplicar cambios' : 'Añadir al plato'}</button>
+      <button class="btn ghost" data-a="itStore">${I.bookmark.replace('<svg', '<svg width="18" height="18"')} Guardar en mis productos</button>
       <button class="btn ghost" data-a="itBack">Volver</button></div>`);
 }
 function readItemForm() {
@@ -412,6 +417,53 @@ function itemRecentSheet() {
       <div class="kc num">${fmt(r.kcal)}</div></button>`).join('')}
     <div class="btns"><button class="btn ghost" data-a="itBackForm">Volver</button></div>`);
 }
+/* ---------- mis productos (ingredientes guardados) ---------- */
+function storeProduct(it) {
+  const name = (it.name || '').trim();
+  if (!name) return toast('Ponle un nombre antes de guardarlo', true), false;
+  const w = C.itemWater(it);
+  const prod = { id: uid(), name, grams: it.grams || 0, kcal: it.kcal || 0, p: it.p || 0, c: it.c || 0, f: it.f || 0, w,
+    base: { grams: it.grams || 0, kcal: it.kcal || 0, p: it.p || 0, c: it.c || 0, f: it.f || 0, w }, createdAt: Date.now() };
+  const i = S.saved.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
+  if (i >= 0) S.saved.splice(i, 1);
+  S.saved.unshift(prod);
+  save('saved');
+  toast(i >= 0 ? `“${name}” actualizado en tus productos` : `“${name}” guardado en tus productos`);
+  return true;
+}
+function prodRow(p, i, action) {
+  return `<div class="food" style="padding-right:6px"><button class="row grow" style="text-align:left;gap:12px;min-width:0" data-a="${action}" data-i="${i}">
+      <span class="thumb">${I.bookmark}</span>
+      <div class="grow"><div class="n">${esc(p.name)}</div><div class="m num"><span>${p.grams ? fmt(p.grams) + ' g · ' : ''}P ${fmt(p.p)} · C ${fmt(p.c)} · G ${fmt(p.f)}</span></div></div>
+      <div class="kc num">${fmt(p.kcal)}</div></button>
+    ${action === 'addSaved' ? `<button class="dim" style="padding:8px" data-a="delSaved" data-i="${i}">${I.trash.replace('<svg', '<svg width="16" height="16"')}</button>` : ''}</div>`;
+}
+let savedQuery = '';
+function savedList(action) {
+  const q = savedQuery.trim().toLowerCase();
+  const list = S.saved.map((p, i) => [p, i]).filter(([p]) => !q || p.name.toLowerCase().includes(q));
+  return list.length ? list.map(([p, i]) => prodRow(p, i, action)).join('')
+    : `<div class="empty"><b>${S.saved.length ? 'Sin resultados' : 'Aún no tienes productos guardados'}</b>${S.saved.length ? 'Prueba con otra palabra.' : 'En el editor de una comida o de un ingrediente toca “Guardar en mis productos”.'}</div>`;
+}
+function savedSheet(action = 'addSaved') {
+  savedQuery = '';
+  openSheet(`<h2>Mis productos</h2><p class="lead">${action === 'addSaved' ? 'Elige uno y ajusta la cantidad' : 'Elige con qué reemplazar el ingrediente'}</p>
+    ${S.saved.length > 4 ? `<div class="field"><input class="input" id="saved-q" placeholder="Buscar…" data-in="savedQ" data-act="${action}" autocomplete="off"></div>` : ''}
+    <div id="saved-list">${savedList(action)}</div>
+    ${action !== 'addSaved' ? `<div class="btns"><button class="btn ghost" data-a="itBackForm">Volver</button></div>` : ''}`);
+}
+function productItem(p) {
+  return { name: p.name, grams: p.grams, kcal: p.kcal, p: p.p, c: p.c, f: p.f, w: p.w, base: { ...p.base } };
+}
+function saveProductsSheet() {
+  openSheet(`<h2>Guardar en mis productos</h2><p class="lead">Elige qué guardar para usarlo después con un toque</p>
+    ${draft.items.map((it, i) => `<div class="food"><span class="thumb">${I.plate}</span>
+      <div class="grow"><div class="n">${esc(it.name)}</div><div class="m num"><span>${it.grams ? fmt(it.grams) + ' g · ' : ''}${fmt(it.kcal)} kcal</span></div></div>
+      <button class="btn ghost sm" data-a="storeItem" data-i="${i}">${I.bookmark.replace('<svg', '<svg width="15" height="15"')} Guardar</button></div>`).join('')}
+    ${draft.items.length > 1 ? `<div class="btns"><button class="btn ghost" data-a="storeWhole">Guardar todo el plato como un producto</button></div>` : ''}
+    <div class="btns"><button class="btn blue" data-a="itBack">Listo</button></div>`);
+}
+
 function fixSheet() {
   openSheet(`<h2>Corregir con IA</h2><p class="lead">Dile qué está mal y la IA recalcula todo el plato</p>
     <div class="field"><textarea class="input" id="fix-txt" placeholder="Ej: no es arroz blanco, es arroz integral; el pollo era frito; añade una cucharada de aceite"></textarea></div>
@@ -1105,6 +1157,25 @@ const A = {
     applyItems(items); toast('Ingrediente reemplazado');
   },
   itBackForm: () => renderItemEditor(),
+  itSaved: () => { readItemForm(); if (!S.saved.length) return toast('Aún no tienes productos guardados', true); savedSheet('itPickSaved'); },
+  itPickSaved: (d) => { applyItems([productItem(S.saved[+d.i])]); toast('Ingrediente reemplazado'); },
+  itStore: () => { const it = readItemForm(); storeProduct(it); },
+  savedSheet: () => savedSheet('addSaved'),
+  addSaved: (d) => {
+    const p = S.saved[+d.i];
+    openEditor({ name: p.name, meal: C.mealForTime(), portion: 1, source: 'guardado', items: [productItem(p)] });
+  },
+  delSaved: (d) => {
+    const p = S.saved[+d.i]; if (!p) return;
+    S.saved.splice(+d.i, 1); save('saved');
+    $('#saved-list').innerHTML = savedList('addSaved'); toast(`“${p.name}” eliminado`);
+  },
+  edSaveProducts: () => saveProductsSheet(),
+  storeItem: (d, el) => { if (storeProduct(draft.items[+d.i])) { el.textContent = 'Guardado ✓'; el.disabled = true; } },
+  storeWhole: (d, el) => {
+    const t = totalsOf(draft);
+    if (storeProduct({ name: draft.name, grams: t.grams, kcal: t.kcal, p: t.p, c: t.c, f: t.f, w: draft.items.reduce((s, it) => s + C.itemWater(it), 0) * (draft.portion || 1) })) { el.textContent = 'Plato guardado ✓'; el.disabled = true; }
+  },
   itSave: () => { const it = readItemForm(); if (!it.kcal && !it.p && !it.c && !it.f) return toast('Escribe al menos las calorías', true); applyItems([it]); },
   itBack: () => { itemEdit = null; openEditor(draft); },
   edDelete: () => { const dd = day(); dd.foods = dd.foods.filter((x) => x.id !== draft.id); saveDay(); draft = null; closeSheet(); renderView(); toast('Comida eliminada'); },
@@ -1173,6 +1244,7 @@ const A = {
 };
 
 const INPUTS = {
+  savedQ: (el) => { savedQuery = el.value; $('#saved-list').innerHTML = savedList(el.dataset.act); },
   itGrams: (el) => {
     const it = itemEdit?.it; const v = numIn(el.value);
     if (!it || v == null || !it.base || !(it.base.grams > 0)) return;
