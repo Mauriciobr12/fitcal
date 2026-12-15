@@ -29,7 +29,7 @@ const dayLabel = (k) => {
 /* ---------- estado ---------- */
 const S = {
   profile: null, settings: {}, days: {}, weights: [], measures: [], products: {}, recents: [], saved: [],
-  tab: 'hoy', date: C.dateKey(), range: 90,
+  tab: 'hoy', date: C.dateKey(), range: 90, weekOffset: 0,
 };
 const day = (k = S.date) => (S.days[k] ||= { foods: [], water: 0, exercises: [], steps: null });
 const saveDay = (k = S.date) => db.set('day:' + k, S.days[k]);
@@ -831,7 +831,17 @@ function vProgreso() {
   const prog = p.mode === 'mantener' ? 1 : Math.max(0, Math.min(1, (start - p.kg) / (start - p.goal || 1)));
   const m = p.maintenance;
   const today = C.dateKey();
-  const monday = C.addDays(today, -((C.parseKey(today).getDay() + 6) % 7));
+  const curMonday = C.addDays(today, -((C.parseKey(today).getDay() + 6) % 7));
+  const monday = C.addDays(curMonday, 7 * S.weekOffset);
+  const sunday = C.addDays(monday, 6);
+  const firstData = [...Object.keys(S.days).filter((k) => (S.days[k].foods || []).length), ...S.weights.map((w) => w.date)].sort()[0] || today;
+  const canPrev = monday > firstData;
+  const wkTitle = S.weekOffset === 0 ? 'Esta semana' : S.weekOffset === -1 ? 'Semana pasada'
+    : `${C.parseKey(monday).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })} – ${C.parseKey(sunday).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })}`;
+  const tr = C.weightTrend(S.weights);
+  const trAt = (k) => { let v = null; for (const x of tr) { if (x.date <= k) v = x.trend; else break; } return v; };
+  const wStart = trAt(C.addDays(monday, -1)) ?? trAt(monday), wEnd = trAt(sunday < today ? sunday : today);
+  const wkWeight = wStart != null && wEnd != null && tr.some((x) => x.date >= monday && x.date <= sunday) ? wEnd - wStart : null;
   let wkLogged = 0, wkIntake = 0;
   const bars = [];
   for (let i = 0; i < 7; i++) {
@@ -875,11 +885,15 @@ function vProgreso() {
     ${p.floored ? '<br>Tu objetivo está limitado al mínimo saludable de calorías.' : ''}</p>
   </div>
 
-  <div class="section-title">Esta semana</div>
+  <div class="section-title"><span>${wkTitle}</span>
+    <span class="row" style="gap:6px"><button class="pill" data-a="weekNav" data-n="-1" ${canPrev ? '' : 'style="opacity:.3;pointer-events:none"'}>${I.left.replace('<svg', '<svg width="14" height="14"')}</button>
+    <button class="pill" data-a="weekNav" data-n="1" ${S.weekOffset < 0 ? '' : 'style="opacity:.3;pointer-events:none"'}>${I.right.replace('<svg', '<svg width="14" height="14"')}</button></span></div>
   <div class="card">
     <div class="row between"><div><div class="muted small">${modeTxt} real</div><div class="big-goal num" style="color:${p.mode === 'perder' ? (realDef >= goalDef * 0.85 ? 'var(--ok)' : 'var(--text)') : 'var(--text)'}">${fmt(Math.abs(realDef))}</div><div class="small muted">kcal en ${wkLogged} día${wkLogged === 1 ? '' : 's'} registrado${wkLogged === 1 ? '' : 's'}</div></div>
-      <div style="text-align:right"><div class="muted small">Meta a la fecha</div><div class="num" style="font-size:22px;font-weight:800">${fmt(Math.abs(goalDef))}</div><div class="small muted">kcal</div></div></div>
+      <div style="text-align:right"><div class="muted small">${S.weekOffset === 0 ? 'Meta a la fecha' : 'Meta de la semana'}</div><div class="num" style="font-size:22px;font-weight:800">${fmt(Math.abs(goalDef))}</div><div class="small muted">kcal</div></div></div>
     ${barsChart(bars, p.baseTarget)}
+    ${wkWeight != null ? `<p class="note" style="margin-top:6px">Peso (tendencia) en la semana: <b style="color:${wkWeight <= 0 ? 'var(--ok)' : 'var(--text)'}">${wkWeight > 0 ? '+' : wkWeight < 0 ? '−' : ''}${fmt1(Math.abs(wkWeight))} kg</b></p>` : ''}
+    ${S.weekOffset < 0 ? `<p class="note">Calculado con tu mantenimiento actual (${fmt(m.value)} kcal).</p>` : ''}
   </div>
 
   <div class="section-title">Peso <div class="seg" style="width:170px">${[30, 90, 0].map((r) => `<button class="${S.range === r ? 'on' : ''}" data-a="range" data-r="${r}">${r ? r + 'd' : 'Todo'}</button>`).join('')}</div></div>
@@ -1205,6 +1219,7 @@ const A = {
   },
   delWeight: (d) => { if (S.weights.length <= 1) return toast('Debe quedar al menos un peso', true); S.weights = S.weights.filter((w) => w.date !== d.k); save('weights'); renderView(); },
   range: (d) => { S.range = +d.r; renderView(); },
+  weekNav: (d) => { S.weekOffset = Math.min(0, S.weekOffset + +d.n); renderView(); },
   measureSheet,
   measureSave: () => {
     const m = { date: C.dateKey() };
