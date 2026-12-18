@@ -53,7 +53,22 @@ export function cardioKcal({ speed, incline = 0, min }, kg) {
   return Math.max(0, ((vo2 - 3.5) * kg / 1000) * 5 * min);
 }
 
+// Actividades por intensidad (METs del Compendium of Physical Activities)
+export const MET_ACTIVITIES = {
+  bici_estatica: { suave: 3.5, moderada: 6.8, intensa: 8.8 },
+  bici_exterior: { suave: 4.0, moderada: 8.0, intensa: 10.0 },
+  escaleras: { suave: 4.0, moderada: 6.0, intensa: 8.8 },
+  sexo: { suave: 1.3, moderada: 1.8, intensa: 2.8 },
+};
+// kcal netas (se resta el gasto en reposo, que ya cuenta el metabolismo basal)
+export function metKcal(met, min, kg) {
+  if (!met || !min || !kg) return 0;
+  return Math.max(0, (met - 1) * kg * (min / 60));
+}
+const STAIR_SPM = { suave: 60, moderada: 80, intensa: 100 };
+
 export function sessionSteps(ex, profile) {
+  if (ex.type === 'escaleras' && ex.min) return ex.min * (STAIR_SPM[ex.intensity] || 80);
   if (!['caminadora', 'caminata', 'correr'].includes(ex.type) || !ex.speed || !ex.min) return 0;
   const meters = (ex.speed * 1000 / 60) * ex.min;
   const stride = ex.type === 'correr' ? strideM(profile) * 1.6 : strideM(profile);

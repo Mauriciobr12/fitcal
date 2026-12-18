@@ -689,7 +689,13 @@ function waterSave() {
 }
 
 /* ---------- ACTIVIDAD ---------- */
-const EX_LABEL = { caminadora: 'Caminadora', caminata: 'Caminata', correr: 'Correr', fuerza: 'Fuerza', otro: 'Otro' };
+const EX_LABEL = { caminadora: 'Caminadora', caminata: 'Caminata', correr: 'Correr', bicicleta: 'Bicicleta', escaleras: 'Escaleras', sexo: 'Actividad sexual', fuerza: 'Fuerza', otro: 'Otro' };
+const INTENSITY = {
+  bicicleta: { suave: 'Paseo, < 16 km/h o poca resistencia', moderada: 'Constante, 19–22 km/h o resistencia media', intensa: 'Fuerte, > 22 km/h, cuestas o intervalos' },
+  escaleras: { suave: 'Ritmo lento', moderada: 'Ritmo constante', intensa: 'Rápido, de dos en dos o escaladora alta' },
+  sexo: { suave: 'Ritmo tranquilo, poco esfuerzo', moderada: 'Ritmo constante, respiración algo agitada', intensa: 'Mucho esfuerzo físico y sudoración' },
+};
+const INT_LABEL = { suave: 'Suave', moderada: 'Moderada', intensa: 'Intensa' };
 function dateNav() {
   const isToday = S.date === C.dateKey();
   return `<div class="row between" style="margin-bottom:14px">
@@ -719,7 +725,7 @@ function vActividad() {
   ${neverImported ? `<button class="banner" style="width:100%;text-align:left;margin-top:12px" data-a="healthGuide"><span class="icon-chip" style="background:rgba(255,255,255,.12);color:#fff">${I.info}</span><span class="grow"><span class="t">Conecta Apple Salud</span><br><span class="s">Configura el atajo una vez (5 min)</span></span><span class="chev">${I.chev}</span></button>` : ''}
   <div class="section-title">Sesiones</div>
   ${(d.exercises || []).length ? d.exercises.map((e) => `
-    <div class="food"><span class="thumb">${e.type === 'fuerza' ? I.dumbbell : I.walk}</span>
+    <div class="food"><span class="thumb">${e.type === 'fuerza' ? I.dumbbell : e.type === 'sexo' ? I.heart : I.walk}</span>
       <div class="grow"><div class="n">${esc(e.name || EX_LABEL[e.type])}</div>
         <div class="m num">${e.min ? `<span>${fmt(e.min)} min</span>` : ''}${e.speed ? `<span>${fmt1(e.speed)} km/h</span>` : ''}${e.incline ? `<span>${fmt1(e.incline)} % incl.</span>` : ''}${e.source === 'hevy' ? '<span>Hevy · Salud</span>' : ''}</div></div>
       <div><div class="kc num">${fmt(e.kcal)}</div><div class="t">kcal</div></div>
@@ -731,32 +737,46 @@ function vActividad() {
   </div>`;
 }
 
-let cardioType = 'caminadora';
+let cardioType = 'caminadora', cardioInt = 'moderada', bikeKind = 'estatica', cardioMin = '';
+const usesMET = (t) => ['bicicleta', 'escaleras', 'sexo'].includes(t);
 function cardioSheet() {
   const t = cardioType;
-  openSheet(`<h2>Cardio</h2><p class="lead">Calculamos las calorías con la fórmula del ACSM y tu peso</p>
-    <div class="field"><label>Tipo</label><div class="chips">${['caminadora', 'caminata', 'correr', 'otro'].map((x) => `<button class="chip ${t === x ? 'on' : ''}" data-a="cardioType" data-t="${x}">${EX_LABEL[x]}</button>`).join('')}</div></div>
+  const lead = usesMET(t) ? 'Calculamos las calorías por tiempo e intensidad (METs del Compendium of Physical Activities) y tu peso' : 'Calculamos las calorías con la fórmula del ACSM y tu peso';
+  const intBlock = usesMET(t) ? `
+    ${t === 'bicicleta' ? `<div class="field"><label>Bicicleta</label><div class="seg">${[['estatica', 'Estática'], ['exterior', 'Exterior']].map(([k, l]) => `<button class="${bikeKind === k ? 'on' : ''}" data-a="bikeKind" data-k="${k}">${l}</button>`).join('')}</div></div>` : ''}
+    <div class="field"><label>Intensidad</label><div class="opts">${['suave', 'moderada', 'intensa'].map((k) => `<button class="opt ${cardioInt === k ? 'on' : ''}" data-a="cardioInt" data-k="${k}" style="padding:12px 14px"><b>${INT_LABEL[k]}</b><span>${INTENSITY[t][k]}</span></button>`).join('')}</div></div>` : '';
+  openSheet(`<h2>${t === 'sexo' ? 'Actividad' : 'Cardio'}</h2><p class="lead">${lead}</p>
+    <div class="field"><label>Tipo</label><div class="chips">${['caminadora', 'caminata', 'correr', 'bicicleta', 'escaleras', 'sexo', 'otro'].map((x) => `<button class="chip ${t === x ? 'on' : ''}" data-a="cardioType" data-t="${x}">${EX_LABEL[x]}</button>`).join('')}</div></div>
+    ${intBlock}
     <div class="f3">
-      <div class="field"><label>Tiempo</label><div class="input-unit"><input class="input num" id="cd-min" inputmode="decimal" placeholder="30" data-in="cardioCalc"><span class="u">min</span></div></div>
-      ${t !== 'otro' ? `<div class="field"><label>Velocidad</label><div class="input-unit"><input class="input num" id="cd-speed" inputmode="decimal" placeholder="${t === 'correr' ? '9' : '5'}" data-in="cardioCalc"><span class="u" style="font-size:12px">km/h</span></div></div>
+      <div class="field" ${usesMET(t) ? 'style="grid-column:span 3"' : ''}><label>Tiempo</label><div class="input-unit"><input class="input num" id="cd-min" inputmode="decimal" placeholder="30" value="${esc(cardioMin)}" data-in="cardioCalc"><span class="u">min</span></div></div>
+      ${usesMET(t) ? '' : t !== 'otro' ? `<div class="field"><label>Velocidad</label><div class="input-unit"><input class="input num" id="cd-speed" inputmode="decimal" placeholder="${t === 'correr' ? '9' : '5'}" data-in="cardioCalc"><span class="u" style="font-size:12px">km/h</span></div></div>
       <div class="field"><label>Inclinación</label><div class="input-unit"><input class="input num" id="cd-inc" inputmode="decimal" placeholder="0" data-in="cardioCalc"><span class="u">%</span></div></div>`
       : `<div class="field" style="grid-column:span 2"><label>Calorías (de tu reloj o máquina)</label><div class="input-unit"><input class="input num" id="cd-kcal" inputmode="decimal" data-in="cardioCalc"><span class="u">kcal</span></div></div>`}
     </div>
-    <div class="card" style="text-align:center;padding:16px"><div class="muted small">Calorías estimadas</div><div class="big-goal num" id="cd-out">0</div><div class="small muted">kcal netas</div></div>
+    <div class="card" style="text-align:center;padding:16px"><div class="muted small">Calorías estimadas</div><div class="big-goal num" id="cd-out">${fmt(cardioValues(true).kcal)}</div><div class="small muted">kcal netas (sin contar lo que gastas en reposo)</div></div>
     <div class="btns"><button class="btn blue" data-a="cardioSave">Guardar sesión</button></div>`);
 }
-function cardioValues() {
-  const min = numIn($('#cd-min')?.value) || 0;
+function cardioValues(fromState = false) {
+  const min = numIn(fromState ? cardioMin : $('#cd-min')?.value) || 0;
+  if (usesMET(cardioType)) {
+    const table = cardioType === 'bicicleta' ? C.MET_ACTIVITIES['bici_' + bikeKind] : C.MET_ACTIVITIES[cardioType];
+    const met = table[cardioInt];
+    const name = cardioType === 'bicicleta' ? `Bicicleta ${bikeKind === 'estatica' ? 'estática' : 'exterior'}` : EX_LABEL[cardioType];
+    return { type: cardioType, name: `${name} · ${INT_LABEL[cardioInt].toLowerCase()}`, min, intensity: cardioInt, met, kcal: C.metKcal(met, min, C.latestWeight(S)) };
+  }
+  if (fromState) return { kcal: 0 };
   if (cardioType === 'otro') return { type: 'otro', min, kcal: numIn($('#cd-kcal')?.value) || 0 };
   const speed = numIn($('#cd-speed')?.value) || 0, incline = numIn($('#cd-inc')?.value) || 0;
   return { type: cardioType, min, speed, incline: cardioType === 'caminata' && !incline ? 0 : incline, kcal: C.cardioKcal({ speed, incline, min }, C.latestWeight(S)) };
 }
 function cardioSave() {
   const v = cardioValues();
-  if (!v.min || (!v.kcal && cardioType !== 'otro')) return toast('Completa tiempo y velocidad', true);
+  if (!v.min || (!v.kcal && cardioType !== 'otro')) return toast(usesMET(cardioType) ? 'Escribe el tiempo' : 'Completa tiempo y velocidad', true);
   const d = day(); d.exercises = d.exercises || [];
   d.exercises.push({ id: uid(), name: EX_LABEL[v.type], source: 'manual', ...v });
-  saveDay(); closeSheet(); S.tab = 'actividad'; renderView(); toast(`${EX_LABEL[v.type]} · ${fmt(v.kcal)} kcal`);
+  cardioMin = '';
+  saveDay(); closeSheet(); S.tab = 'actividad'; renderView(); toast(`${v.name || EX_LABEL[v.type]} · ${fmt(v.kcal)} kcal`);
 }
 function strengthSheet() {
   openSheet(`<h2>Entrenamiento de fuerza</h2><p class="lead">Usa las calorías que te da Hevy o tu reloj</p>
@@ -1203,7 +1223,9 @@ const A = {
   waterCustom, waterSave,
   wQuick: (d) => { $('#w-add').value = d.ml; },
   cardioSheet: () => { S.tab = S.tab === 'hoy' ? 'hoy' : S.tab; cardioSheet(); },
-  cardioType: (d) => { cardioType = d.t; cardioSheet(); },
+  cardioType: (d) => { cardioMin = $('#cd-min')?.value || cardioMin; cardioType = d.t; cardioSheet(); },
+  cardioInt: (d) => { cardioMin = $('#cd-min')?.value || cardioMin; cardioInt = d.k; cardioSheet(); },
+  bikeKind: (d) => { cardioMin = $('#cd-min')?.value || cardioMin; bikeKind = d.k; cardioSheet(); },
   cardioSave, strengthSheet, strengthSave,
   delEx: (d) => { const dd = day(); dd.exercises = dd.exercises.filter((e) => e.id !== d.id); saveDay(); renderView(); },
   stepsEdit,
